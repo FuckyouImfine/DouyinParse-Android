@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_save"
+        android:title="@string/login_action_done"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_reset"
+        android:title="@string/login_reset"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_manual"
+        android:title="@string/login_manual_title"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_diag"
+        android:title="@string/login_diag"
+        app:showAsAction="never" />
+</menu>
+

@@ -1,0 +1,384 @@
+package com.douyinparse.app.util;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import com.douyinparse.app.core.DouyinApi;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
+
+/**
+ * 全局下载中心：串行下载，逐任务维护状态，界面切换或重建时可通过 addListener 恢复。
+ *
+ * <p>State 里同时保留聚合字段（兼容旧调用）和逐任务列表（下载卡片使用）。
+ */
+public class DownloadCenter {
+
+    public enum Kind {VIDEO, IMAGE}
+
+    public enum ItemStatus {WAITING, DOWNLOADING, DONE, FAILED, PAUSED}
+
+    public static class Task {
+        public final String url;
+        public final String name;
+        public final String coverUrl;
+        public final String title;
+        public final Kind kind;
+
+        public Task(String url, String name, Kind kind) {
+            this(url, name, null, name, kind);
+        }
+
+        public Task(String url, String name, String coverUrl, Kind kind) {
+            this(url, name, coverUrl, name, kind);
+        }
+
+        public Task(String url, String name, String coverUrl, String title, Kind kind) {
+            this.url = url;
+            this.name = name;
+            this.coverUrl = coverUrl == null ? "" : coverUrl;
+            this.title = title == null || title.trim().isEmpty() ? name : title.trim();
+            this.kind = kind;
+        }
+    }
+
+    public static class TaskState {
+        public final String url;
+        public final String name;
+        public final String coverUrl;
+        public final String title;
+        public final Kind kind;
+
+        public ItemStatus status = ItemStatus.WAITING;
+        public int percent;
+        public long bytes;
+        public long totalBytes;
+        public long speed;
+        public String message = "";
+
+        // 仅后台线程用于计算速度，不参与界面拷贝。
+        long lastTick;
+        long lastBytes;
+
+        public TaskState(Task task) {
+            this.url = task.url;
+            this.name = task.name;
+            this.coverUrl = task.coverUrl;
+            this.title = task.title;
+            this.kind = task.kind;
+        }
+
+        public boolean isFinished() {
+            return status == ItemStatus.DONE || status == ItemStatus.FAILED;
+        }
+    }
+
+    public static class State {
+        public boolean running;
+        public String text = "";
+        public int percent;
+        public int finished;
+        public int total;
+        public String resultMessage;
+        public boolean error;
+        public List<TaskState> tasks = new ArrayList<>();
+
+        public int doneCount() {
+            int count = 0;
+            for (TaskState item : tasks) {
+                if (item.status == ItemStatus.DONE) {
+                    count++;
+                }
+            }
+            return count;
+        }
+    }
+
+    public interface Listener {
+        void onState(State state);
+    }
+
+    private static DownloadCenter instance;
+
+    private final Context appContext;
+    private final OkHttpClient http;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+
+    private volatile State state = new State();
+
+    private DownloadCenter(Context context) {
+        this.appContext = context;
+        this.http = new OkHttpClient.Builder()
+                .connectTimeout(20, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build();
+    }
+
+    public static synchronized DownloadCenter get(Context context) {
+        if (instance == null) {
+            instance = new DownloadCenter(context.getApplicationContext());
+        }
+        return instance;
+    }
+
+    public State snapshot() {
+        return copy(state);
+    }
+
+    public void addListener(Listener listener) {
+        if (listener == null || listeners.contains(listener)) {
+            return;
+        }
+        listeners.add(listener);
+        State current = copy(state);
+        main.post(() -> listener.onState(current));
+    }
+
+    public void removeListener(Listener listener) {
+        listeners.remove(listener);
+    }
+
+    public boolean isRunning() {
+        return state.running;
+    }
+
+    /** 清除已经结束的任务卡片；下载中调用不会生效。 */
+    public void clearFinished() {
+        if (state.running) {
+            return;
+        }
+        publish(new State());
+    }
+
+    public void start(List<Task> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            State done = new State();
+            done.resultMessage = "没有可下载的内容";
+            done.error = true;
+            publish(done);
+            return;
+        }
+        if (state.running) {
+            State busy = copy(state);
+            busy.resultMessage = "已有下载任务进行中，请稍候";
+            busy.error = false;
+            publish(busy);
+            return;
+        }
+
+        List<TaskState> items = new ArrayList<>();
+        for (Task task : tasks) {
+            items.add(new TaskState(task));
+        }
+
+        State started = new State();
+        started.running = true;
+        started.total = items.size();
+        started.text = "准备下载…";
+        started.tasks = copyItems(items);
+        publish(started);
+
+        executor.execute(() -> {
+            int success = 0;
+            String lastError = null;
+            for (int i = 0; i < items.size(); i++) {
+                TaskState item = items.get(i);
+                item.status = ItemStatus.DOWNLOADING;
+                item.percent = 0;
+                item.speed = 0;
+                item.message = "";
+                publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
+
+                try {
+                    String ext = Fmt.extension(item.url, item.kind == Kind.IMAGE);
+                    String fileName = item.name + ext;
+                    String mime = Fmt.mime(ext);
+                    Stream stream = openStream(item.url);
+                    item.totalBytes = stream.length;
+                    Downloader.save(appContext, stream.input, fileName, mime,
+                            item.kind == Kind.IMAGE, stream.length,
+                            (done, total) -> onFileProgress(item, items, done, total));
+                    item.status = ItemStatus.DONE;
+                    item.percent = 100;
+                    item.speed = 0;
+                    item.bytes = item.totalBytes > 0 ? item.totalBytes : item.bytes;
+                    item.message = "";
+                    success++;
+                } catch (Exception e) {
+                    item.status = ItemStatus.FAILED;
+                    item.speed = 0;
+                    item.message = friendlyError(e);
+                    lastError = item.message;
+                }
+                publishProgress(items, item.status == ItemStatus.DONE
+                        ? "已完成 " + (i + 1) + "/" + items.size()
+                        : "下载遇到问题 " + (i + 1) + "/" + items.size());
+            }
+
+            State finished = snapshotState(items, false);
+            finished.total = items.size();
+            finished.finished = success;
+            finished.percent = items.isEmpty() ? 0
+                    : Math.round(success * 100f / items.size());
+            if (success == 0) {
+                finished.error = true;
+                finished.resultMessage = "下载失败：" + (lastError == null ? "未知错误" : lastError);
+            } else if (success < items.size()) {
+                finished.resultMessage = "已保存 " + success + " 个文件（" + (items.size() - success) + " 个失败）";
+            } else {
+                finished.resultMessage = items.size() == 1 ? "已保存到相册" : "已保存 " + success + " 个文件到相册";
+            }
+            publish(finished);
+        });
+    }
+
+    private static final class Stream {
+        final InputStream input;
+        final long length;
+
+        Stream(InputStream input, long length) {
+            this.input = input;
+            this.length = length;
+        }
+    }
+
+    private Stream openStream(String url) throws IOException {
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", DouyinApi.UA)
+                .header("Referer", "https://www.douyin.com/")
+                .get()
+                .build();
+        Response response = http.newCall(request).execute();
+        if (!response.isSuccessful()) {
+            int code = response.code();
+            response.close();
+            throw new IOException("HTTP " + code);
+        }
+        ResponseBody body = response.body();
+        if (body == null) {
+            response.close();
+            throw new IOException("空响应");
+        }
+        return new Stream(body.byteStream(), body.contentLength());
+    }
+
+    private void onFileProgress(TaskState item, List<TaskState> items, long done, long totalBytes) {
+        long now = System.currentTimeMillis();
+        if (item.lastTick > 0 && now > item.lastTick) {
+            long delta = done - item.lastBytes;
+            item.speed = Math.max(0, delta * 1000L / (now - item.lastTick));
+        }
+        item.lastTick = now;
+        item.lastBytes = done;
+        item.bytes = Math.max(0, done);
+        if (totalBytes > 0) {
+            item.totalBytes = totalBytes;
+        }
+        if (item.totalBytes > 0) {
+            item.percent = (int) Math.min(99, done * 100L / item.totalBytes);
+        } else {
+            item.percent = 0;
+        }
+        publishProgress(items, "正在下载");
+    }
+
+    private void publishProgress(List<TaskState> items, String text) {
+        State progress = snapshotState(items, true);
+        progress.text = text;
+        publish(progress);
+    }
+
+    private State snapshotState(List<TaskState> items, boolean running) {
+        State snapshot = new State();
+        snapshot.running = running;
+        snapshot.total = items.size();
+        snapshot.tasks = copyItems(items);
+        snapshot.finished = 0;
+        int sum = 0;
+        for (TaskState item : snapshot.tasks) {
+            if (item.status == ItemStatus.DONE) {
+                snapshot.finished++;
+                sum += 100;
+            } else if (item.status == ItemStatus.DOWNLOADING) {
+                sum += Math.max(0, Math.min(99, item.percent));
+            }
+        }
+        snapshot.percent = items.isEmpty() ? 0 : Math.min(99, sum / items.size());
+        return snapshot;
+    }
+
+    private void publish(State next) {
+        final State snapshot = copy(next);
+        state = next;
+        main.post(() -> {
+            for (Listener listener : listeners) {
+                listener.onState(copy(snapshot));
+            }
+        });
+    }
+
+    private static List<TaskState> copyItems(List<TaskState> source) {
+        if (source == null || source.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<TaskState> target = new ArrayList<>(source.size());
+        for (TaskState item : source) {
+            target.add(copyItem(item));
+        }
+        return target;
+    }
+
+    private static TaskState copyItem(TaskState source) {
+        TaskState target = new TaskState(new Task(source.url, source.name, source.coverUrl,
+                source.title, source.kind));
+        target.status = source.status;
+        target.percent = source.percent;
+        target.bytes = source.bytes;
+        target.totalBytes = source.totalBytes;
+        target.speed = source.speed;
+        target.message = source.message;
+        return target;
+    }
+
+    private static State copy(State source) {
+        State target = new State();
+        target.running = source.running;
+        target.text = source.text;
+        target.percent = source.percent;
+        target.finished = source.finished;
+        target.total = source.total;
+        target.resultMessage = source.resultMessage;
+        target.error = source.error;
+        target.tasks = source.tasks == null
+                ? new ArrayList<>() : copyItems(source.tasks);
+        return target;
+    }
+
+    private static String friendlyError(Exception e) {
+        String message = e.getMessage();
+        if (message == null || message.trim().isEmpty()) {
+            message = e.getClass().getSimpleName();
+        }
+        if (message.startsWith("HTTP ")) {
+            return "服务器返回 " + message.substring(5);
+        }
+        return message;
+    }
+}

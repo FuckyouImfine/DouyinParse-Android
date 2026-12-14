@@ -1,0 +1,907 @@
+package com.douyinparse.app.ui;
+
+import android.Manifest;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
+import com.douyinparse.app.App;
+import com.douyinparse.app.R;
+import com.douyinparse.app.core.Aweme;
+import com.douyinparse.app.core.Quality;
+import com.douyinparse.app.databinding.FragmentParseBinding;
+import com.douyinparse.app.history.HistoryRecord;
+import com.douyinparse.app.history.HistoryStore;
+import com.douyinparse.app.util.CaptionUtils;
+import com.douyinparse.app.util.DownloadCenter;
+import com.douyinparse.app.util.Fmt;
+import com.douyinparse.app.util.Prefs;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class ParseFragment extends Fragment {
+
+    private FragmentParseBinding b;
+    private Context appContext;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+
+    private Aweme current;
+    private int qualityIndex = 0;
+    private String pendingLink;
+    private boolean pendingParse;
+    private String clipboardLink;
+    private AlbumAdapter albumAdapter;
+    private DownloadCenter.Listener downloadListener;
+
+    private BottomSheetDialog downloadSheet;
+    private DownloadTaskAdapter sheetAdapter;
+    private DownloadCenter.Listener sheetListener;
+    private TextView sheetSummary;
+    private MaterialButton sheetClear;
+    private RecyclerView sheetList;
+    private ActivityResultLauncher<String> storagePermission;
+
+    private boolean selectionMode;
+    private final Set<Integer> selected = new LinkedHashSet<>();
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        storagePermission = registerForActivityResult(
+                new ActivityResultContracts.RequestPermission(),
+                granted -> {
+                    if (granted) {
+                        startDownload();
+                    } else {
+                        toast(getString(R.string.permission_needed));
+                    }
+                });
+    }
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        b = FragmentParseBinding.inflate(inflater, container, false);
+        return b.getRoot();
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        appContext = requireContext().getApplicationContext();
+
+        b.inputText.setSingleLine(true);
+        b.inputText.setMaxLines(1);
+        b.inputText.setHorizontallyScrolling(true);
+        b.inputText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        b.inputText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        b.inputText.setEllipsize(null);
+
+        albumAdapter = new AlbumAdapter(new AlbumAdapter.Listener() {
+            @Override
+            public void onClick(int position, String url) {
+                if (selectionMode) {
+                    toggleSelection(position);
+                } else {
+                    showImageDialog(url);
+                }
+            }
+
+            @Override
+            public void onLongClick(int position) {
+                enterSelection(position);
+            }
+        });
+        b.albumGrid.setLayoutManager(new GridLayoutManager(requireContext(), 3));
+        b.albumGrid.setAdapter(albumAdapter);
+
+        b.btnHeaderDownload.setOnClickListener(v -> showDownloadSheet());
+
+        b.btnParse.setOnClickListener(v -> startParse());
+        b.btnRetry.setOnClickListener(v -> startParse());
+        b.btnClear.setOnClickListener(v -> clearInput());
+        b.btnHeaderSettings.setOnClickListener(v -> openSettings());
+        b.btnErrorSettings.setOnClickListener(v -> openSettings());
+        b.btnPaste.setOnClickListener(v -> pasteFromClipboard());
+        b.clipboardHint.setOnClickListener(v -> {
+            if (clipboardLink != null) {
+                fillLink(clipboardLink);
+                b.clipboardHint.setVisibility(View.GONE);
+            }
+        });
+        b.btnCopy.setOnClickListener(v -> {
+            if (selectionMode) {
+                selectAll();
+            } else {
+                copyLink();
+            }
+        });
+        b.btnDownload.setOnClickListener(v -> onDownloadClick());
+        b.albumCancel.setOnClickListener(v -> exitSelection());
+        b.qualityGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) {
+                return;
+            }
+            View chip = group.findViewById(checkedId);
+            if (chip != null && chip.getTag() instanceof Integer) {
+                qualityIndex = (Integer) chip.getTag();
+                renderSelectedQuality();
+            }
+        });
+
+        downloadListener = this::renderDownload;
+        DownloadCenter.get(appContext).addListener(downloadListener);
+
+        if (pendingLink != null) {
+            fillLink(pendingLink);
+        }
+        if (pendingParse) {
+            pendingParse = false;
+            startParse();
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (Prefs.isAutoClipboard(appContext)) {
+            detectClipboard();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        if (sheetListener != null) {
+            DownloadCenter.get(appContext).removeListener(sheetListener);
+            sheetListener = null;
+        }
+        dismissDownloadSheet();
+        downloadSheet = null;
+        sheetAdapter = null;
+        sheetSummary = null;
+        sheetClear = null;
+        sheetList = null;
+        DownloadCenter.get(appContext).removeListener(downloadListener);
+        b = null;
+    }
+
+    public void fillLink(String text) {
+        pendingLink = text;
+        if (b == null || text == null) {
+            return;
+        }
+        b.inputText.setText(text);
+        b.inputText.setSelection(0);
+        b.inputText.scrollTo(0, 0);
+        b.clipboardHint.setVisibility(View.GONE);
+    }
+
+    /** 历史页点按后调用：填入链接并立即解析。 */
+    public void parseLink(String text) {
+        fillLink(text);
+        if (b == null) {
+            pendingParse = true;
+        } else {
+            startParse();
+        }
+    }
+
+    private void openSettings() {
+        if (requireActivity() instanceof com.douyinparse.app.MainActivity) {
+            ((com.douyinparse.app.MainActivity) requireActivity()).selectTab(2);
+        }
+    }
+
+    private void showLoginRequired() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.parse_login_required_title)
+                .setMessage(R.string.parse_login_required_message)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.account_login_now, (dialog, which) -> openSettings())
+                .show();
+    }
+
+    private void clearInput() {
+        if (b == null) {
+            return;
+        }
+        exitSelection();
+        b.inputText.setText("");
+        clipboardLink = null;
+        b.clipboardHint.setVisibility(View.GONE);
+        b.resultCard.setVisibility(View.GONE);
+        b.errorCard.setVisibility(View.GONE);
+        b.statusCard.setVisibility(View.GONE);
+        current = null;
+    }
+
+    // ---- 解析 ----
+
+    private void startParse() {
+        if (b == null) {
+            return;
+        }
+        String text = b.inputText.getText() == null ? "" : b.inputText.getText().toString().trim();
+        if (text.isEmpty()) {
+            toast(getString(R.string.parse_empty));
+            return;
+        }
+        String cookie = Prefs.getCookie(requireContext());
+        if (cookie == null || cookie.trim().isEmpty()) {
+            showLoginRequired();
+            return;
+        }
+        exitSelection();
+        showLoading(getString(R.string.resolving_link));
+        b.btnParse.setEnabled(false);
+        b.resultCard.setVisibility(View.GONE);
+        b.errorCard.setVisibility(View.GONE);
+
+        io.execute(() -> {
+            try {
+                String awemeId = App.api().resolveAwemeId(text);
+                if (awemeId == null) {
+                    finishError("无法识别链接中的作品 ID，请确认是抖音分享链接");
+                    return;
+                }
+                ui.post(() -> {
+                    if (b != null) {
+                        b.statusText.setText(R.string.requesting_detail);
+                    }
+                });
+                Aweme aweme = App.api().getAwemeDetail(awemeId, text);
+                if (aweme == null) {
+                    String diagnostic = App.api().lastDiagnostic;
+                    finishError(diagnostic == null || diagnostic.isEmpty() ? "未获取到作品信息" : diagnostic);
+                    return;
+                }
+                ui.post(() -> {
+                    if (b == null) {
+                        return;
+                    }
+                    hideLoading();
+                    bind(aweme);
+                });
+            } catch (Exception e) {
+                finishError(getString(R.string.network_error,
+                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            }
+        });
+    }
+
+    private void finishError(String message) {
+        ui.post(() -> {
+            if (b == null) {
+                return;
+            }
+            hideLoading();
+            b.errorCard.setVisibility(View.VISIBLE);
+            b.resultCard.setVisibility(View.GONE);
+            String text = getString(R.string.parse_failed, message);
+            if (message.contains("空响应") || message.toLowerCase(Locale.ROOT).contains("cookie")) {
+                text = text + "\n\n" + getString(R.string.need_cookie_tip);
+            }
+            b.errorText.setText(text);
+        });
+    }
+
+    private void bind(Aweme aweme) {
+        if (b == null) {
+            return;
+        }
+        current = aweme;
+        qualityIndex = 0;
+        exitSelection();
+
+        Glide.with(this).load(aweme.coverUrl).centerCrop().into(b.cover);
+        String name = aweme.authorName == null || aweme.authorName.isEmpty() ? "抖音用户" : aweme.authorName;
+        b.author.setText(name);
+        b.avatar.setText(name.substring(0, 1));
+        loadAuthorAvatar(aweme.authorAvatar);
+        b.publishTime.setText(Fmt.date(aweme.createTime));
+        String rawDesc = aweme.desc == null ? "" : aweme.desc.trim();
+        String copyDesc = CaptionUtils.forCopy(rawDesc);
+        b.desc.setText(rawDesc.isEmpty() ? "（无文案）" : rawDesc);
+        boolean hasDesc = !rawDesc.isEmpty();
+        boolean canCopy = !copyDesc.isEmpty();
+        b.descCopyHint.setVisibility(canCopy ? View.VISIBLE : View.GONE);
+        b.desc.setClickable(hasDesc);
+        b.desc.setOnClickListener(hasDesc ? v -> copyCaption() : null);
+        b.descCopyHint.setOnClickListener(canCopy ? v -> copyCaption() : null);
+        b.stats.setText("赞 " + Fmt.count(aweme.diggCount)
+                + "   ·   评论 " + Fmt.count(aweme.commentCount)
+                + "   ·   分享 " + Fmt.count(aweme.shareCount));
+
+        if (aweme.isAlbum() && aweme.album != null) {
+            b.coverFrame.setVisibility(View.GONE);
+            b.typeBadge.setText(getString(R.string.type_album));
+            b.typePill.setText(getString(R.string.type_album));
+            b.qualityLayout.setVisibility(View.GONE);
+            b.albumSection.setVisibility(View.VISIBLE);
+            b.albumHint.setVisibility(View.VISIBLE);
+            b.albumTitle.setText(getString(aweme.album.live ? R.string.album_live : R.string.album_title,
+                    aweme.album.count()));
+            albumAdapter.submit(aweme.album.urls);
+            b.btnDownload.setText(getString(R.string.download_album_count, aweme.album.count()));
+            b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
+            b.saveHint.setText(getString(R.string.save_hint_album, aweme.album.count()));
+        } else {
+            b.coverFrame.setVisibility(View.VISIBLE);
+            String duration = aweme.durationText();
+            b.typeBadge.setText(duration.isEmpty()
+                    ? getString(R.string.type_video)
+                    : getString(R.string.type_badge_format, getString(R.string.type_video), duration));
+            b.typePill.setText(getString(R.string.type_video));
+            b.albumSection.setVisibility(View.GONE);
+            b.qualityLayout.setVisibility(View.VISIBLE);
+            b.coverQuality.setVisibility(View.VISIBLE);
+            buildQualityChips(aweme.qualities);
+            b.btnDownload.setText(R.string.download);
+            b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
+            b.saveHint.setText(R.string.save_hint);
+        }
+        b.resultCard.setVisibility(View.VISIBLE);
+        saveHistory(aweme);
+    }
+
+    private void loadAuthorAvatar(String avatarUrl) {
+        if (b == null) {
+            return;
+        }
+        if (avatarUrl == null || avatarUrl.isEmpty()) {
+            b.avatarImage.setVisibility(View.GONE);
+            b.avatar.setVisibility(View.VISIBLE);
+            return;
+        }
+        b.avatar.setVisibility(View.GONE);
+        b.avatarImage.setVisibility(View.VISIBLE);
+        Glide.with(this)
+                .load(avatarUrl)
+                .circleCrop()
+                .listener(new RequestListener<Drawable>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model,
+                                                @NonNull Target<Drawable> target,
+                                                boolean isFirstResource) {
+                        if (b != null) {
+                            b.avatarImage.setVisibility(View.GONE);
+                            b.avatar.setVisibility(View.VISIBLE);
+                        }
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(@NonNull Drawable resource, @NonNull Object model,
+                                                   Target<Drawable> target, @NonNull DataSource dataSource,
+                                                   boolean isFirstResource) {
+                        if (b != null) {
+                            b.avatarImage.setVisibility(View.VISIBLE);
+                            b.avatar.setVisibility(View.GONE);
+                        }
+                        return false;
+                    }
+                })
+                .into(b.avatarImage);
+    }
+
+    private void saveHistory(Aweme aweme) {
+        if (aweme.awemeId == null || aweme.awemeId.isEmpty()) {
+            return;
+        }
+        HistoryRecord record = new HistoryRecord();
+        record.awemeId = aweme.awemeId;
+        String input = b.inputText.getText() == null ? "" : b.inputText.getText().toString().trim();
+        record.url = input.contains("douyin") ? input : aweme.pageUrl();
+        record.title = aweme.desc == null ? "" : aweme.desc;
+        record.author = aweme.authorName == null ? "" : aweme.authorName;
+        record.coverUrl = aweme.coverUrl == null ? "" : aweme.coverUrl;
+        record.type = aweme.isAlbum() ? "image" : "video";
+        Quality quality = selectedQuality();
+        record.quality = quality == null || quality.ratio == null ? "" : quality.ratio.toUpperCase(Locale.ROOT);
+        record.imageCount = aweme.album == null ? 0 : aweme.album.count();
+        record.time = System.currentTimeMillis();
+        HistoryStore.add(appContext, record);
+    }
+
+    private void buildQualityChips(List<Quality> qualities) {
+        if (b == null) {
+            return;
+        }
+        b.qualityGroup.clearChecked();
+        b.qualityGroup.removeAllViews();
+        b.qualityScroll.scrollTo(0, 0);
+        if (qualities.isEmpty()) {
+            return;
+        }
+        // 2-3 档时均分整条轨道；更多档位改为可横向滚动，保证标签完整可读
+        boolean fill = qualities.size() <= 3;
+        ViewGroup.LayoutParams groupParams = b.qualityGroup.getLayoutParams();
+        groupParams.width = fill
+                ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        b.qualityGroup.setLayoutParams(groupParams);
+        for (int i = 0; i < qualities.size(); i++) {
+            Quality quality = qualities.get(i);
+            MaterialButton chip = (MaterialButton) getLayoutInflater()
+                    .inflate(R.layout.view_quality_chip, b.qualityGroup, false);
+            String ratio = quality.ratio == null || quality.ratio.isEmpty()
+                    ? "原始" : quality.ratio.toUpperCase(Locale.ROOT);
+            String label = i == 0 ? ratio + " " + getString(R.string.quality_hd) : ratio;
+            chip.setText(label);
+            chip.setId(View.generateViewId());
+            chip.setTag(i);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) chip.getLayoutParams();
+            if (fill) {
+                params.width = 0;
+                params.weight = 1f;
+            } else {
+                params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+                params.weight = 0f;
+            }
+            if (i == qualities.size() - 1) {
+                params.setMarginEnd(0);
+            }
+            chip.setLayoutParams(params);
+            b.qualityGroup.addView(chip);
+        }
+        View first = b.qualityGroup.getChildAt(0);
+        if (first != null) {
+            b.qualityGroup.check(first.getId());
+        }
+        renderSelectedQuality();
+    }
+
+    private void renderSelectedQuality() {
+        if (b == null || current == null || current.qualities.isEmpty()) {
+            return;
+        }
+        Quality quality = selectedQuality();
+        if (quality != null) {
+            String ratio = quality.ratio == null || quality.ratio.isEmpty()
+                    ? "" : quality.ratio.toUpperCase(Locale.ROOT);
+            b.coverQuality.setText(ratio);
+        }
+    }
+
+    // ---- 图集多选 ----
+
+    private void enterSelection(int index) {
+        selectionMode = true;
+        selected.clear();
+        selected.add(index);
+        applySelection();
+    }
+
+    private void toggleSelection(int index) {
+        if (!selected.remove(index)) {
+            selected.add(index);
+        }
+        if (selected.isEmpty()) {
+            exitSelection();
+            return;
+        }
+        applySelection();
+    }
+
+    private void selectAll() {
+        if (current == null || current.album == null) {
+            return;
+        }
+        selected.clear();
+        for (int i = 0; i < current.album.urls.size(); i++) {
+            selected.add(i);
+        }
+        applySelection();
+    }
+
+    private void exitSelection() {
+        selectionMode = false;
+        selected.clear();
+        if (b == null) {
+            return;
+        }
+        albumAdapter.setSelectionMode(false);
+        albumAdapter.setSelected(selected);
+        b.albumCancel.setVisibility(View.GONE);
+        b.albumHint.setVisibility(View.VISIBLE);
+        b.albumTitle.setTextColor(ContextCompat.getColor(requireContext(), R.color.ink));
+        b.btnCopy.setText(R.string.copy_link);
+        b.btnCopy.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_copy));
+        if (current != null && current.isAlbum() && current.album != null) {
+            b.albumTitle.setText(getString(current.album.live ? R.string.album_live : R.string.album_title,
+                    current.album.count()));
+            b.btnDownload.setText(getString(R.string.download_album_count, current.album.count()));
+            b.saveHint.setText(getString(R.string.save_hint_album, current.album.count()));
+        }
+    }
+
+    private void applySelection() {
+        if (b == null || current == null || current.album == null) {
+            return;
+        }
+        albumAdapter.setSelectionMode(true);
+        albumAdapter.setSelected(selected);
+        b.albumCancel.setVisibility(View.VISIBLE);
+        b.albumHint.setVisibility(View.GONE);
+        b.albumTitle.setTextColor(ContextCompat.getColor(requireContext(), R.color.brand));
+        b.albumTitle.setText(getString(R.string.album_selected, selected.size()));
+        b.btnCopy.setText(R.string.album_select_all);
+        b.btnCopy.setIcon(null);
+        b.btnDownload.setText(getString(R.string.album_download_selected, selected.size()));
+        b.saveHint.setText(R.string.album_select_hint);
+    }
+
+    // ---- 下载 ----
+
+    private void onDownloadClick() {
+        if (current == null) {
+            return;
+        }
+        if (current.isAlbum() && selectionMode && selected.isEmpty()) {
+            toast(getString(R.string.album_selected_none));
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(requireContext(),
+                Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            return;
+        }
+        startDownload();
+    }
+
+    private void startDownload() {
+        if (current == null || b == null) {
+            return;
+        }
+        List<DownloadCenter.Task> tasks = new ArrayList<>();
+        String base = Fmt.fileName(current.desc, current.awemeId);
+        if (current.isAlbum() && current.album != null) {
+            DownloadCenter.Kind kind = current.album.live
+                    ? DownloadCenter.Kind.VIDEO : DownloadCenter.Kind.IMAGE;
+            List<Integer> indexes = new ArrayList<>();
+            if (selectionMode) {
+                indexes.addAll(selected);
+            } else {
+                for (int i = 0; i < current.album.urls.size(); i++) {
+                    indexes.add(i);
+                }
+            }
+            for (int index : indexes) {
+                if (index < 0 || index >= current.album.urls.size()) {
+                    continue;
+                }
+                String title = current.desc == null || current.desc.trim().isEmpty()
+                        ? base
+                        : current.desc.trim() + " · " + (index + 1);
+                tasks.add(new DownloadCenter.Task(current.album.urls.get(index),
+                        base + "_" + String.format(Locale.CHINA, "%02d", index + 1),
+                        current.coverUrl, title, kind));
+            }
+        } else {
+            Quality quality = selectedQuality();
+            if (quality == null) {
+                toast("没有可用的视频地址");
+                return;
+            }
+            tasks.add(new DownloadCenter.Task(quality.url, base + "_" + quality.ratio,
+                    current.coverUrl, current.desc, DownloadCenter.Kind.VIDEO));
+        }
+        lastDownloadResult = null;
+        beginDownloadTasks(tasks);
+    }
+
+    private Quality selectedQuality() {
+        if (current == null || current.qualities.isEmpty()) {
+            return null;
+        }
+        int index = Math.max(0, Math.min(qualityIndex, current.qualities.size() - 1));
+        return current.qualities.get(index);
+    }
+
+    private String lastDownloadResult;
+
+    private void beginDownloadTasks(List<DownloadCenter.Task> tasks) {
+        DownloadCenter.get(appContext).start(tasks);
+        showDownloadSheet();
+    }
+
+    private void renderDownload(DownloadCenter.State state) {
+        if (b == null) {
+            return;
+        }
+        boolean hasTasks = state.tasks != null && !state.tasks.isEmpty();
+        if (!hasTasks) {
+            dismissDownloadSheet();
+            b.btnHeaderDownload.setVisibility(View.GONE);
+            return;
+        }
+        b.btnHeaderDownload.setVisibility(isDownloadSheetShowing() ? View.GONE : View.VISIBLE);
+
+        if (!state.running && state.resultMessage != null
+                && !state.resultMessage.equals(lastDownloadResult)) {
+            lastDownloadResult = state.resultMessage;
+            toast(state.resultMessage);
+        }
+    }
+
+    private boolean isDownloadSheetShowing() {
+        return downloadSheet != null && downloadSheet.isShowing();
+    }
+
+    private void showDownloadSheet() {
+        if (b == null || !isAdded()) {
+            return;
+        }
+        DownloadCenter.State state = DownloadCenter.get(appContext).snapshot();
+        if (state.tasks == null || state.tasks.isEmpty()) {
+            return;
+        }
+        if (isDownloadSheetShowing()) {
+            downloadSheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+            return;
+        }
+
+        View content = LayoutInflater.from(requireContext())
+                .inflate(R.layout.dialog_download_tasks, null, false);
+        sheetSummary = content.findViewById(R.id.download_summary);
+        sheetClear = content.findViewById(R.id.download_clear);
+        sheetList = content.findViewById(R.id.download_list);
+        sheetAdapter = new DownloadTaskAdapter();
+        sheetList.setLayoutManager(new LinearLayoutManager(requireContext()));
+        sheetList.setAdapter(sheetAdapter);
+
+        sheetClear.setOnClickListener(v -> {
+            if (DownloadCenter.get(appContext).isRunning()) {
+                toast(getString(R.string.download_running_busy));
+                return;
+            }
+            DownloadCenter.get(appContext).clearFinished();
+            dismissDownloadSheet();
+        });
+        content.findViewById(R.id.download_close)
+                .setOnClickListener(v -> dismissDownloadSheet());
+
+        downloadSheet = new BottomSheetDialog(requireContext());
+        downloadSheet.setContentView(content);
+        downloadSheet.setCancelable(true);
+        downloadSheet.setCanceledOnTouchOutside(true);
+        downloadSheet.setOnDismissListener(d -> {
+            DownloadCenter.get(appContext).removeListener(sheetListener);
+            sheetListener = null;
+            downloadSheet = null;
+            sheetAdapter = null;
+            sheetSummary = null;
+            sheetClear = null;
+            sheetList = null;
+            if (b != null) {
+                DownloadCenter.State snapshot = DownloadCenter.get(appContext).snapshot();
+                b.btnHeaderDownload.setVisibility(
+                        snapshot.tasks == null || snapshot.tasks.isEmpty()
+                                ? View.GONE : View.VISIBLE);
+            }
+        });
+
+        sheetListener = this::bindDownloadSheet;
+        DownloadCenter.get(appContext).addListener(sheetListener);
+        bindDownloadSheet(state);
+        downloadSheet.show();
+        if (downloadSheet.getBehavior() != null) {
+            downloadSheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        }
+        b.btnHeaderDownload.setVisibility(View.GONE);
+    }
+
+    private void bindDownloadSheet(DownloadCenter.State state) {
+        if (sheetAdapter == null || sheetSummary == null || sheetClear == null || sheetList == null) {
+            return;
+        }
+        if (state.tasks == null || state.tasks.isEmpty()) {
+            dismissDownloadSheet();
+            return;
+        }
+        sheetAdapter.submit(state.tasks);
+        sheetSummary.setText(state.running
+                ? getString(R.string.download_summary_running, state.finished, state.total)
+                : getString(R.string.download_summary_done, state.doneCount(), state.total));
+        sheetClear.setEnabled(!state.running);
+        sheetClear.setAlpha(state.running ? 0.45f : 1f);
+
+        int rowHeight = dp(128);
+        int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.52f);
+        int listHeight = Math.max(rowHeight, Math.min(maxHeight,
+                state.tasks.size() * rowHeight + dp(8)));
+        ViewGroup.LayoutParams params = sheetList.getLayoutParams();
+        if (params.height != listHeight) {
+            params.height = listHeight;
+            sheetList.setLayoutParams(params);
+        }
+    }
+
+    private void dismissDownloadSheet() {
+        if (downloadSheet != null) {
+            downloadSheet.dismiss();
+        }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // ---- 复制与预览 ----
+
+    private void copyCaption() {
+        if (current == null) {
+            return;
+        }
+        String text = CaptionUtils.forCopy(current.desc);
+        if (text.isEmpty()) {
+            toast(getString(R.string.caption_empty));
+            return;
+        }
+        ClipboardManager manager = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager != null) {
+            manager.setPrimaryClip(ClipData.newPlainText("douyin-caption", text));
+            toast(getString(R.string.caption_copied));
+        }
+    }
+
+    private void copyLink() {
+        if (current == null) {
+            return;
+        }
+        String url;
+        if (current.isAlbum() && current.album != null && !current.album.urls.isEmpty()) {
+            url = current.album.urls.get(0);
+        } else {
+            Quality quality = selectedQuality();
+            url = quality == null ? null : quality.url;
+        }
+        if (url == null) {
+            toast(getString(R.string.no_link));
+            return;
+        }
+        ClipboardManager manager = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager != null) {
+            manager.setPrimaryClip(ClipData.newPlainText("douyin", url));
+            toast(getString(R.string.copied));
+        }
+    }
+
+    private void showImageDialog(String url) {
+        View content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_image, null, false);
+        ImageView image = content.findViewById(R.id.dialog_image);
+        Glide.with(this).load(url).into(image);
+
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                .setView(content)
+                .create();
+        content.findViewById(R.id.dialog_save).setOnClickListener(v -> {
+            dialog.dismiss();
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                    && ContextCompat.checkSelfPermission(requireContext(),
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                return;
+            }
+            String name = Fmt.fileName(current == null ? "" : current.desc, "douyin_image");
+            String title = current == null || current.desc == null || current.desc.trim().isEmpty()
+                    ? name : current.desc.trim();
+            String cover = current == null ? "" : current.coverUrl;
+            lastDownloadResult = null;
+            beginDownloadTasks(java.util.Collections.singletonList(
+                    new DownloadCenter.Task(url, name + "_single", cover, title,
+                            DownloadCenter.Kind.IMAGE)));
+        });
+        content.findViewById(R.id.dialog_close).setOnClickListener(v -> dialog.dismiss());
+        dialog.show();
+    }
+
+    // ---- 辅助 ----
+
+    private void pasteFromClipboard() {
+        ClipboardManager manager = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
+                || manager.getPrimaryClip().getItemCount() == 0) {
+            toast(getString(R.string.cookie_empty));
+            return;
+        }
+        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
+        if (text == null || text.length() == 0) {
+            toast(getString(R.string.cookie_empty));
+            return;
+        }
+        if (b != null) {
+            b.inputText.setText(text.toString());
+            b.inputText.setSelection(0);
+            b.inputText.scrollTo(0, 0);
+        }
+    }
+
+    private void detectClipboard() {
+        if (b == null) {
+            return;
+        }
+        ClipboardManager manager = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
+                || manager.getPrimaryClip().getItemCount() == 0) {
+            return;
+        }
+        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
+        if (text == null) {
+            return;
+        }
+        String value = text.toString();
+        if (value.contains("douyin.com") && b.inputText.getText() != null
+                && b.inputText.getText().length() == 0) {
+            clipboardLink = value;
+            b.clipboardHint.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void showLoading(String text) {
+        b.statusCard.setVisibility(View.VISIBLE);
+        b.statusText.setText(text);
+        b.progress.setVisibility(View.VISIBLE);
+    }
+
+    private void hideLoading() {
+        if (b != null) {
+            b.statusCard.setVisibility(View.GONE);
+            b.btnParse.setEnabled(true);
+        }
+    }
+
+    private void toast(String text) {
+        if (isAdded()) {
+            Toast.makeText(requireContext(), text, Toast.LENGTH_SHORT).show();
+        }
+    }
+}

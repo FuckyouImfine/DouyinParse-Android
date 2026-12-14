@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 品牌：iOS 26 紫色 -->
+    <color name="brand">#6C5CE7</color>
+    <color name="brand_dark">#5B4BD6</color>
+    <color name="brand_2">#9A8BFF</color>
+    <color name="brand_soft">#EFECFF</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="brand_container">#E7E2FF</color>
+    <color name="on_brand_container">#241A55</color>
+
+    <!-- 辅助色 -->
+    <color name="cyan">#178A43</color>
+    <color name="cyan_light">#34C759</color>
+    <color name="cyan_soft">#E8F8EE</color>
+    <color name="success">#178A43</color>
+    <color name="success_soft">#E8F8EE</color>
+    <color name="warn">#B26A00</color>
+    <color name="warn_soft">#FFF4E5</color>
+    <color name="danger">#E5484D</color>
+
+    <!-- 背景与文字 -->
+    <color name="bg">#F5F4FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_2">#F7F6FC</color>
+    <color name="surface_variant">#F7F6FC</color>
+    <color name="line">#E7E5F0</color>
+    <color name="outline">#E7E5F0</color>
+    <color name="ink">#0B0B0F</color>
+    <color name="ink_2">#5F5E6B</color>
+    <color name="ink_3">#9A98A6</color>
+    <color name="text_primary">#0B0B0F</color>
+    <color name="text_secondary">#5F5E6B</color>
+    <color name="chip_bg">#EFECFF</color>
+    <color name="overlay">#66000000</color>
+    <color name="on_cyan">#FFFFFF</color>
+    <color name="white">#FFFFFF</color>
+    <color name="scrim">#8C000000</color>
+    <color name="launcher_background">#4A3A6E</color>
+
+    <!-- 玻璃材质 -->
+    <color name="glass_top">#F2FFFFFF</color>
+    <color name="glass_bottom">#70FFFFFF</color>
+    <color name="glass_stroke">#E6FFFFFF</color>
+    <color name="glass_field">#80FFFFFF</color>
+    <color name="glass_button">#8CFFFFFF</color>
+    <color name="glass_icon">#A6FFFFFF</color>
+    <color name="tabbar_solid">#C2FFFFFF</color>
+    <color name="tabbar_stroke">#F2FFFFFF</color>
+    <color name="tab_pill">#F2FFFFFF</color>
+    <color name="segment_track">#1476768A</color>
+    <color name="hairline">#14606070</color>
+
+    <!-- 选中 / 多选 -->
+    <color name="pick_ring">#F26C5CE7</color>
+    <color name="tile_dim">#3DFFFFFF</color>
+    <color name="icon_soft_purple">#1A6C5CE7</color>
+    <color name="icon_soft_orange">#1FFF9F0A</color>
+    <color name="icon_soft_green">#1F34C759</color>
+</resources>
