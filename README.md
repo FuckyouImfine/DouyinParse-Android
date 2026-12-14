@@ -13,7 +13,7 @@
 [![Java](https://img.shields.io/badge/Java-17-6C5CE7)](https://openjdk.org)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-当前版本 **1.3.14**（versionCode 18）。
+当前版本 **1.3.14**（versionCode 18）。[下载 APK](https://github.com/FuckyouImfine/DouyinParse-Android/releases/latest) · [GitHub 仓库](https://github.com/FuckyouImfine/DouyinParse-Android)
 
 ## 基于上游
 
