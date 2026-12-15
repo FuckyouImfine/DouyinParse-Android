@@ -10,11 +10,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,12 +27,13 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.recyclerview.widget.StaggeredGridLayoutManager;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.DataSource;
@@ -45,6 +49,7 @@ import com.douyinparse.app.history.HistoryRecord;
 import com.douyinparse.app.history.HistoryStore;
 import com.douyinparse.app.util.CaptionUtils;
 import com.douyinparse.app.util.DownloadCenter;
+import com.douyinparse.app.util.DouyinLinks;
 import com.douyinparse.app.util.Fmt;
 import com.douyinparse.app.util.Prefs;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
@@ -60,7 +65,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class ParseFragment extends Fragment {
+public class ParseFragment extends Fragment implements ImagePreviewDialogFragment.SaveListener {
 
     private FragmentParseBinding b;
     private Context appContext;
@@ -72,6 +77,12 @@ public class ParseFragment extends Fragment {
     private String pendingLink;
     private boolean pendingParse;
     private String clipboardLink;
+    private String handledClipboardLink;
+    private String cachedClipRawText;
+    private String cachedClipLink;
+    private ClipboardManager clipboardManager;
+    private ClipboardManager.OnPrimaryClipChangedListener clipboardChangedListener;
+    private ViewTreeObserver.OnWindowFocusChangeListener windowFocusListener;
     private AlbumAdapter albumAdapter;
     private DownloadCenter.Listener downloadListener;
 
@@ -82,6 +93,7 @@ public class ParseFragment extends Fragment {
     private MaterialButton sheetClear;
     private RecyclerView sheetList;
     private ActivityResultLauncher<String> storagePermission;
+    private Runnable pendingStorageAction;
 
     private boolean selectionMode;
     private final Set<Integer> selected = new LinkedHashSet<>();
@@ -92,8 +104,14 @@ public class ParseFragment extends Fragment {
         storagePermission = registerForActivityResult(
                 new ActivityResultContracts.RequestPermission(),
                 granted -> {
+                    Runnable grantedAction = pendingStorageAction;
+                    pendingStorageAction = null;
                     if (granted) {
-                        startDownload();
+                        if (grantedAction != null) {
+                            grantedAction.run();
+                        } else {
+                            startDownload();
+                        }
                     } else {
                         toast(getString(R.string.permission_needed));
                     }
@@ -112,6 +130,14 @@ public class ParseFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         appContext = requireContext().getApplicationContext();
+        ScreenInsets.appendBottomInset(b.getRoot());
+
+        windowFocusListener = hasFocus -> {
+            if (hasFocus && isAdded() && !isHidden() && isResumed()) {
+                detectClipboard();
+            }
+        };
+        b.getRoot().getViewTreeObserver().addOnWindowFocusChangeListener(windowFocusListener);
 
         b.inputText.setSingleLine(true);
         b.inputText.setMaxLines(1);
@@ -119,6 +145,24 @@ public class ParseFragment extends Fragment {
         b.inputText.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         b.inputText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         b.inputText.setEllipsize(null);
+        b.inputText.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                if (b != null && b.clipboardHint.getVisibility() == View.VISIBLE
+                        && (clipboardLink == null || s == null
+                        || !s.toString().contains(clipboardLink))) {
+                    b.clipboardHint.setVisibility(View.GONE);
+                }
+            }
+        });
 
         albumAdapter = new AlbumAdapter(new AlbumAdapter.Listener() {
             @Override
@@ -126,7 +170,7 @@ public class ParseFragment extends Fragment {
                 if (selectionMode) {
                     toggleSelection(position);
                 } else {
-                    showImageDialog(url);
+                    openImagePreview(position);
                 }
             }
 
@@ -135,7 +179,11 @@ public class ParseFragment extends Fragment {
                 enterSelection(position);
             }
         });
-        b.albumGrid.setLayoutManager(new GridLayoutManager(requireContext(), 3));
+        StaggeredGridLayoutManager albumLayout = new StaggeredGridLayoutManager(
+                2, StaggeredGridLayoutManager.VERTICAL);
+        albumLayout.setGapStrategy(StaggeredGridLayoutManager.GAP_HANDLING_MOVE_ITEMS_BETWEEN_SPANS);
+        b.albumGrid.setLayoutManager(albumLayout);
+        b.albumGrid.addItemDecoration(new AlbumWaterfallSpacing(dp(5)));
         b.albumGrid.setAdapter(albumAdapter);
 
         b.btnHeaderDownload.setOnClickListener(v -> showDownloadSheet());
@@ -187,7 +235,20 @@ public class ParseFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (Prefs.isAutoClipboard(appContext)) {
+        startClipboardObserver();
+        detectClipboard();
+    }
+
+    @Override
+    public void onPause() {
+        stopClipboardObserver();
+        super.onPause();
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden && isResumed()) {
             detectClipboard();
         }
     }
@@ -205,6 +266,10 @@ public class ParseFragment extends Fragment {
         sheetSummary = null;
         sheetClear = null;
         sheetList = null;
+        if (windowFocusListener != null && b != null) {
+            b.getRoot().getViewTreeObserver().removeOnWindowFocusChangeListener(windowFocusListener);
+            windowFocusListener = null;
+        }
         DownloadCenter.get(appContext).removeListener(downloadListener);
         b = null;
     }
@@ -365,7 +430,7 @@ public class ParseFragment extends Fragment {
             b.albumHint.setVisibility(View.VISIBLE);
             b.albumTitle.setText(getString(aweme.album.live ? R.string.album_live : R.string.album_title,
                     aweme.album.count()));
-            albumAdapter.submit(aweme.album.urls);
+            albumAdapter.submit(aweme.album.displayUrls());
             b.btnDownload.setText(getString(R.string.download_album_count, aweme.album.count()));
             b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
             b.saveHint.setText(getString(R.string.save_hint_album, aweme.album.count()));
@@ -587,6 +652,7 @@ public class ParseFragment extends Fragment {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
                 && ContextCompat.checkSelfPermission(requireContext(),
                 Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pendingStorageAction = this::startDownload;
             storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
             return;
         }
@@ -750,7 +816,7 @@ public class ParseFragment extends Fragment {
         sheetClear.setEnabled(!state.running);
         sheetClear.setAlpha(state.running ? 0.45f : 1f);
 
-        int rowHeight = dp(128);
+        int rowHeight = dp(142);
         int maxHeight = (int) (getResources().getDisplayMetrics().heightPixels * 0.52f);
         int listHeight = Math.max(rowHeight, Math.min(maxHeight,
                 state.tasks.size() * rowHeight + dp(8)));
@@ -813,40 +879,61 @@ public class ParseFragment extends Fragment {
         }
     }
 
-    private void showImageDialog(String url) {
-        View content = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_image, null, false);
-        ImageView image = content.findViewById(R.id.dialog_image);
-        Glide.with(this).load(url).into(image);
+    private void openImagePreview(int initialIndex) {
+        if (current == null || !current.isAlbum() || current.album == null
+                || current.album.urls.isEmpty() || !isAdded()) {
+            return;
+        }
+        ArrayList<String> urls = new ArrayList<>(current.album.displayUrls());
+        int safeIndex = Math.max(0, Math.min(initialIndex, urls.size() - 1));
+        ImagePreviewDialogFragment preview =
+                ImagePreviewDialogFragment.newInstance(urls, safeIndex);
+        preview.show(getChildFragmentManager(), "image_preview");
+    }
 
-        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
-                .setView(content)
-                .create();
-        content.findViewById(R.id.dialog_save).setOnClickListener(v -> {
-            dialog.dismiss();
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-                    && ContextCompat.checkSelfPermission(requireContext(),
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
-                return;
+    @Override
+    public void onSavePreviewImage(@NonNull String url, int index) {
+        if (url == null || url.trim().isEmpty()) {
+            toast(getString(R.string.no_link));
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
+                && ContextCompat.checkSelfPermission(requireContext(),
+                Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            pendingStorageAction = () -> downloadPreviewImage(url, index);
+            storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+            return;
+        }
+        downloadPreviewImage(url, index);
+    }
+
+    private void downloadPreviewImage(String url, int index) {
+        String name = Fmt.fileName(current == null ? "" : current.desc, "douyin_image");
+        String title = current == null || current.desc == null || current.desc.trim().isEmpty()
+                ? name : current.desc.trim();
+        String cover = current == null ? "" : current.coverUrl;
+        String fileBaseName = name + "_single";
+
+        List<DownloadCenter.Task> tasks = new ArrayList<>();
+        tasks.add(new DownloadCenter.Task(url, fileBaseName, cover, title,
+                DownloadCenter.Kind.IMAGE));
+
+        if (current != null && current.isAlbum() && current.album != null) {
+            String videoUrl = current.album.liveVideoPairAt(index, url);
+            if (videoUrl != null && !videoUrl.equals(url)) {
+                tasks.add(new DownloadCenter.Task(videoUrl, fileBaseName, cover, title,
+                        DownloadCenter.Kind.VIDEO));
             }
-            String name = Fmt.fileName(current == null ? "" : current.desc, "douyin_image");
-            String title = current == null || current.desc == null || current.desc.trim().isEmpty()
-                    ? name : current.desc.trim();
-            String cover = current == null ? "" : current.coverUrl;
-            lastDownloadResult = null;
-            beginDownloadTasks(java.util.Collections.singletonList(
-                    new DownloadCenter.Task(url, name + "_single", cover, title,
-                            DownloadCenter.Kind.IMAGE)));
-        });
-        content.findViewById(R.id.dialog_close).setOnClickListener(v -> dialog.dismiss());
-        dialog.show();
+        }
+
+        lastDownloadResult = null;
+        beginDownloadTasks(tasks);
     }
 
     // ---- 辅助 ----
 
     private void pasteFromClipboard() {
-        ClipboardManager manager = (ClipboardManager) requireContext()
-                .getSystemService(Context.CLIPBOARD_SERVICE);
+        ClipboardManager manager = getClipboardManager();
         if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
                 || manager.getPrimaryClip().getItemCount() == 0) {
             toast(getString(R.string.cookie_empty));
@@ -861,29 +948,98 @@ public class ParseFragment extends Fragment {
             b.inputText.setText(text.toString());
             b.inputText.setSelection(0);
             b.inputText.scrollTo(0, 0);
+            clipboardLink = null;
+            handledClipboardLink = DouyinLinks.extract(text);
+            b.clipboardHint.setVisibility(View.GONE);
         }
     }
 
-    private void detectClipboard() {
-        if (b == null) {
+    private void startClipboardObserver() {
+        if (!Prefs.isAutoClipboard(appContext)) {
             return;
         }
-        ClipboardManager manager = (ClipboardManager) requireContext()
+        clipboardManager = getClipboardManager();
+        if (clipboardManager == null) {
+            return;
+        }
+        if (clipboardChangedListener == null) {
+            clipboardChangedListener = () -> {
+                if (isAdded() && !isHidden() && isResumed()
+                        && Prefs.isAutoClipboard(appContext)) {
+                    detectClipboard();
+                }
+            };
+        }
+        clipboardManager.addPrimaryClipChangedListener(clipboardChangedListener);
+    }
+
+    private void stopClipboardObserver() {
+        if (clipboardManager != null && clipboardChangedListener != null) {
+            clipboardManager.removePrimaryClipChangedListener(clipboardChangedListener);
+        }
+    }
+
+    private ClipboardManager getClipboardManager() {
+        if (getContext() == null) {
+            return null;
+        }
+        return (ClipboardManager) requireContext()
                 .getSystemService(Context.CLIPBOARD_SERVICE);
-        if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
-                || manager.getPrimaryClip().getItemCount() == 0) {
+    }
+
+    @VisibleForTesting
+    public void detectClipboard() {
+        if (b == null || !isAdded() || !Prefs.isAutoClipboard(appContext)) {
             return;
         }
-        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
-        if (text == null) {
+        String link = readClipboardLink();
+        if (link == null || link.equals(handledClipboardLink)) {
             return;
         }
-        String value = text.toString();
-        if (value.contains("douyin.com") && b.inputText.getText() != null
-                && b.inputText.getText().length() == 0) {
-            clipboardLink = value;
+        handledClipboardLink = link;
+
+        Editable editable = b.inputText.getText();
+        String current = editable == null ? "" : editable.toString().trim();
+        if (current.isEmpty()) {
+            clipboardLink = link;
+            fillLink(link);
+            return;
+        }
+
+        if (!current.contains(link)) {
+            clipboardLink = link;
+            b.clipboardHint.setText(R.string.clipboard_replace_found);
             b.clipboardHint.setVisibility(View.VISIBLE);
         }
+    }
+
+    private String readClipboardLink() {
+        ClipboardManager manager = getClipboardManager();
+        if (manager == null || !manager.hasPrimaryClip()) {
+            return null;
+        }
+        ClipData clip = manager.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
+            return null;
+        }
+
+        ClipData.Item item = clip.getItemAt(0);
+        CharSequence text = item.getText();
+        if (text == null) {
+            text = item.coerceToText(requireContext());
+        }
+        if (text == null || text.length() == 0) {
+            return null;
+        }
+
+        String raw = text.toString();
+        if (raw.equals(cachedClipRawText)) {
+            return cachedClipLink;
+        }
+        String link = DouyinLinks.extract(raw);
+        cachedClipRawText = raw;
+        cachedClipLink = link;
+        return link;
     }
 
     private void showLoading(String text) {

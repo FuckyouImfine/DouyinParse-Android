@@ -1,59 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 品牌：iOS 26 紫色 -->
+    <!-- 品牌色：仅用于主操作、选中态和少量强调 -->
     <color name="brand">#6C5CE7</color>
-    <color name="brand_dark">#5B4BD6</color>
+    <color name="brand_dark">#5848D6</color>
     <color name="brand_2">#9A8BFF</color>
     <color name="brand_soft">#EFECFF</color>
     <color name="on_brand">#FFFFFF</color>
     <color name="brand_container">#E7E2FF</color>
     <color name="on_brand_container">#241A55</color>
 
-    <!-- 辅助色 -->
-    <color name="cyan">#178A43</color>
+    <!-- 语义状态色 -->
+    <color name="cyan">#1F9D44</color>
     <color name="cyan_light">#34C759</color>
-    <color name="cyan_soft">#E8F8EE</color>
-    <color name="success">#178A43</color>
-    <color name="success_soft">#E8F8EE</color>
-    <color name="warn">#B26A00</color>
-    <color name="warn_soft">#FFF4E5</color>
-    <color name="danger">#E5484D</color>
+    <color name="cyan_soft">#E9F8EF</color>
+    <color name="success">#1F9D44</color>
+    <color name="success_soft">#E9F8EF</color>
+    <color name="warn">#A86400</color>
+    <color name="warn_soft">#FFF4E0</color>
+    <color name="danger">#D70015</color>
+    <color name="danger_soft">#FFECEA</color>
 
-    <!-- 背景与文字 -->
-    <color name="bg">#F5F4FB</color>
+    <!-- iOS 风格中性背景与文字 -->
+    <color name="bg">#F2F2F7</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_2">#F7F6FC</color>
-    <color name="surface_variant">#F7F6FC</color>
-    <color name="line">#E7E5F0</color>
-    <color name="outline">#E7E5F0</color>
-    <color name="ink">#0B0B0F</color>
+    <color name="surface_2">#F2F2F7</color>
+    <color name="surface_variant">#F2F2F7</color>
+    <color name="line">#E5E5EA</color>
+    <color name="outline">#D1D1D6</color>
+    <color name="separator">#C6C6C8</color>
+    <color name="hairline">#1F3C3C43</color>
+
+    <color name="ink">#000000</color>
     <color name="ink_2">#5F5E6B</color>
-    <color name="ink_3">#9A98A6</color>
-    <color name="text_primary">#0B0B0F</color>
+    <color name="ink_3">#8E8E93</color>
+    <color name="text_primary">#000000</color>
     <color name="text_secondary">#5F5E6B</color>
     <color name="chip_bg">#EFECFF</color>
     <color name="overlay">#66000000</color>
     <color name="on_cyan">#FFFFFF</color>
     <color name="white">#FFFFFF</color>
-    <color name="scrim">#8C000000</color>
+    <color name="black">#000000</color>
+    <color name="scrim">#66000000</color>
     <color name="launcher_background">#4A3A6E</color>
 
-    <!-- 玻璃材质 -->
+    <!-- 悬浮导航 / 弹层材质 -->
     <color name="glass_top">#F2FFFFFF</color>
-    <color name="glass_bottom">#70FFFFFF</color>
-    <color name="glass_stroke">#E6FFFFFF</color>
-    <color name="glass_field">#80FFFFFF</color>
-    <color name="glass_button">#8CFFFFFF</color>
-    <color name="glass_icon">#A6FFFFFF</color>
-    <color name="tabbar_solid">#C2FFFFFF</color>
-    <color name="tabbar_stroke">#F2FFFFFF</color>
-    <color name="tab_pill">#F2FFFFFF</color>
-    <color name="segment_track">#1476768A</color>
-    <color name="hairline">#14606070</color>
+    <color name="glass_bottom">#E6FFFFFF</color>
+    <color name="glass_stroke">#D9FFFFFF</color>
+    <color name="glass_field">#F2F2F7</color>
+    <color name="glass_button">#F2F2F7</color>
+    <color name="glass_icon">#E9E9EB</color>
+    <color name="tabbar_solid">#D9FFFFFF</color>
+    <color name="tabbar_stroke">#CCFFFFFF</color>
+    <color name="tab_pill">#FFFFFF</color>
+    <color name="liquid_outer_tint">#99FFFFFF</color>
+    <color name="liquid_pill_tint">#CCEFEAFF</color>
+    <color name="liquid_edge">#80FFFFFF</color>
+    <color name="liquid_pill_edge">#406C5CE7</color>
+    <color name="segment_track">#14767680</color>
+
+    <!-- 清晰度分段选择器位于 res/color/qchip_*.xml -->
+    <color name="qchip_checked_bg">#FFFFFF</color>
+    <color name="qchip_checked_text">#5848D6</color>
 
     <!-- 选中 / 多选 -->
     <color name="pick_ring">#F26C5CE7</color>
-    <color name="tile_dim">#3DFFFFFF</color>
+    <color name="tile_dim">#52000000</color>
     <color name="icon_soft_purple">#1A6C5CE7</color>
     <color name="icon_soft_orange">#1FFF9F0A</color>
     <color name="icon_soft_green">#1F34C759</color>

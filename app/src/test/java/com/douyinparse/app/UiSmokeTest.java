@@ -15,6 +15,7 @@ import android.widget.TextView;
 import com.douyinparse.app.core.Aweme;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.DouyinParser;
+import com.douyinparse.app.ui.LiquidGlassBottomNav;
 import com.douyinparse.app.ui.ParseFragment;
 import com.douyinparse.app.ui.SettingsFragment;
 import com.douyinparse.app.util.Prefs;
@@ -46,8 +47,9 @@ public class UiSmokeTest {
         MainActivity activity = controller.get();
         idle();
 
-        LinearLayout nav = activity.findViewById(R.id.bottom_nav);
+        LiquidGlassBottomNav nav = activity.findViewById(R.id.bottom_nav);
         assertNotNull("底部导航应存在", nav);
+        assertEquals("初始选中解析页", 0, nav.getSelectedIndex());
         assertNotNull("导航应有解析入口", activity.findViewById(R.id.nav_parse));
         assertNotNull("导航应有历史入口", activity.findViewById(R.id.nav_history));
         assertNotNull("导航应有设置入口", activity.findViewById(R.id.nav_settings));
@@ -55,6 +57,8 @@ public class UiSmokeTest {
 
         activity.findViewById(R.id.nav_history).performClick();
         idle();
+        assertEquals("选中胶囊应移动到历史页", 1, nav.getSelectedIndex());
+        assertTrue("历史导航项应为选中状态", activity.findViewById(R.id.nav_history).isSelected());
         assertNotNull("历史页应已创建", activity.getSupportFragmentManager().findFragmentByTag("history"));
         assertFalse("解析页应被隐藏",
                 activity.getSupportFragmentManager().findFragmentByTag("parse").isVisible());
@@ -62,11 +66,13 @@ public class UiSmokeTest {
 
         activity.findViewById(R.id.nav_settings).performClick();
         idle();
+        assertEquals("选中胶囊应移动到设置页", 2, nav.getSelectedIndex());
         assertNotNull("设置页应已创建", activity.getSupportFragmentManager().findFragmentByTag("settings"));
         assertNotNull("Cookie 脱敏预览应存在", activity.findViewById(R.id.cookie_preview));
 
         activity.findViewById(R.id.nav_parse).performClick();
         idle();
+        assertEquals("选中胶囊应移回解析页", 0, nav.getSelectedIndex());
         assertTrue("切回解析页应可见",
                 activity.getSupportFragmentManager().findFragmentByTag("parse").isVisible());
     }
@@ -122,6 +128,45 @@ public class UiSmokeTest {
                 ((TextView) activity.findViewById(R.id.type_badge)).getText().toString());
         assertEquals("下载按钮文案应为保存图集", "保存全部 3 张",
                 ((TextView) activity.findViewById(R.id.btn_download)).getText().toString());
+    }
+
+    @Test
+    public void albumPreviewOpensAtClickedIndexAndCloses() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        bind(fragment, DouyinParser.parse(new JSONObject(albumJson())));
+        idle();
+
+        Method openPreview = ParseFragment.class.getDeclaredMethod("openImagePreview", int.class);
+        openPreview.setAccessible(true);
+
+        int[] indexes = {0, 1, 2};
+        String[] expected = {"1 / 3", "2 / 3", "3 / 3"};
+        androidx.fragment.app.FragmentManager childFm = fragment.getChildFragmentManager();
+        for (int i = 0; i < indexes.length; i++) {
+            openPreview.invoke(fragment, indexes[i]);
+            idle();
+            childFm.executePendingTransactions();
+
+            androidx.fragment.app.DialogFragment preview =
+                    (androidx.fragment.app.DialogFragment) childFm.findFragmentByTag("image_preview");
+            assertNotNull("全屏预览 Fragment 应显示", preview);
+            assertNotNull("全屏预览视图应创建", preview.getView());
+            View root = preview.getView();
+
+            assertEquals("页码应定位到点击图片", expected[i],
+                    ((TextView) root.findViewById(R.id.preview_count)).getText().toString());
+            assertEquals("保存按钮应可见", View.VISIBLE,
+                    root.findViewById(R.id.preview_save).getVisibility());
+            assertEquals("三张图应显示三个圆点", 3,
+                    ((LinearLayout) root.findViewById(R.id.preview_dots)).getChildCount());
+
+            root.findViewById(R.id.preview_close).performClick();
+            idle();
+            childFm.executePendingTransactions();
+        }
     }
 
     @Test
@@ -248,7 +293,7 @@ public class UiSmokeTest {
     }
 
     @Test
-    public void settingsRevalidatesCookieWhenReturning() {
+    public void settingsUsesRecentValidationCacheWhenSwitchingTabs() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
         Prefs.setCookie(activity, "");
@@ -275,17 +320,14 @@ public class UiSmokeTest {
         waitForStatus(activity, "正常");
         assertEquals("保存时应验证一次", 1, calls[0]);
 
+        settings.onHiddenChanged(true);
+        settings.onHiddenChanged(false);
         settings.onResume();
-        for (int i = 0; i < 40 && calls[0] < 2; i++) {
-            idle();
-            try {
-                Thread.sleep(25);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-        }
-        assertTrue("重新进入设置页应再次验证 Cookie", calls[0] >= 2);
+        idle();
+
+        assertEquals("短时间内反复进入设置页不应重复请求校验", 1, calls[0]);
+        assertEquals("应直接展示缓存的正常状态", "正常",
+                ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
     }
 
     @Test
@@ -310,6 +352,84 @@ public class UiSmokeTest {
                 (input.getInputType() & android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0);
         assertEquals("填入长链接后应显示开头", 0, input.getSelectionStart());
         assertTrue("输入框内容应完整保留", input.getText().toString().equals(link.toString()));
+    }
+
+    @Test
+    public void autoClipboardFillsExtractedLinkWhenInputEmpty() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        Prefs.setAutoClipboard(activity, true);
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("share",
+                "7.43 复制打开抖音，看看【猫猫摄影师】的作品 "
+                        + "https://v.douyin.com/iAbC123/ 复制此链接"));
+
+        fragment.detectClipboard();
+        idle();
+
+        android.widget.EditText input = activity.findViewById(R.id.input_text);
+        assertEquals("应从分享文案提取链接并自动填入",
+                "https://v.douyin.com/iAbC123/", input.getText().toString());
+        assertEquals("自动填入后不展示点击填入提示", View.GONE,
+                activity.findViewById(R.id.clipboard_hint).getVisibility());
+    }
+
+    @Test
+    public void autoClipboardDoesNotOverwriteExistingInput() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        Prefs.setAutoClipboard(activity, true);
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+        fragment.fillLink("https://v.douyin.com/existing/");
+
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("share",
+                "新链接 https://v.douyin.com/newLink/"));
+
+        fragment.detectClipboard();
+        idle();
+
+        android.widget.EditText input = activity.findViewById(R.id.input_text);
+        assertEquals("已有内容时不应直接覆盖",
+                "https://v.douyin.com/existing/", input.getText().toString());
+        assertEquals("应展示替换提示", View.VISIBLE,
+                activity.findViewById(R.id.clipboard_hint).getVisibility());
+
+        activity.findViewById(R.id.clipboard_hint).performClick();
+        idle();
+        assertEquals("点击提示后才替换为剪贴板链接",
+                "https://v.douyin.com/newLink/", input.getText().toString());
+    }
+
+    @Test
+    public void autoClipboardRespectsDisabledSwitch() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        Prefs.setAutoClipboard(activity, false);
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("share",
+                "https://v.douyin.com/disabled/"));
+
+        fragment.detectClipboard();
+        idle();
+
+        android.widget.EditText input = activity.findViewById(R.id.input_text);
+        assertEquals("关闭自动识别后不应填入", "", input.getText().toString());
+        assertEquals("关闭后不应展示提示", View.GONE,
+                activity.findViewById(R.id.clipboard_hint).getVisibility());
     }
 
     @Test

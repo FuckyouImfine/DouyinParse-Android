@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="page_padding">16dp</dimen>
-    <dimen name="card_gap">14dp</dimen>
+    <dimen name="card_gap">12dp</dimen>
     <dimen name="corner_large">20dp</dimen>
-    <dimen name="corner_medium">14dp</dimen>
-    <dimen name="cover_height">196dp</dimen>
+    <dimen name="corner_medium">13dp</dimen>
+    <dimen name="cover_height">210dp</dimen>
+    <dimen name="floating_nav_space">104dp</dimen>
 </resources>

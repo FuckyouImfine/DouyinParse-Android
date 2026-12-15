@@ -4,7 +4,7 @@
     style="@style/TextAppearance.App.GroupTitle"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:paddingStart="22dp"
+    android:paddingStart="20dp"
     android:paddingTop="14dp"
-    android:paddingEnd="22dp"
+    android:paddingEnd="20dp"
     android:paddingBottom="7dp" />

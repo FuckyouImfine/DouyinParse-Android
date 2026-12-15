@@ -1,13 +1,20 @@
 package com.douyinparse.app.ui;
 
+import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.douyinparse.app.databinding.ItemAlbumImageBinding;
 
 import java.util.ArrayList;
@@ -72,7 +79,44 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
     public void onBindViewHolder(@NonNull VH holder, int position) {
         String url = urls.get(position);
         ItemAlbumImageBinding b = holder.binding;
-        Glide.with(b.albumThumb).load(url).centerCrop().into(b.albumThumb);
+
+        // 图片返回前使用稳定的竖向占位比例，加载完成后按真实比例形成瀑布流。
+        ConstraintLayout.LayoutParams imageParams =
+                (ConstraintLayout.LayoutParams) b.albumThumb.getLayoutParams();
+        imageParams.dimensionRatio = "4:5";
+        b.albumThumb.setLayoutParams(imageParams);
+
+        Glide.with(b.albumThumb)
+                .load(url)
+                .centerCrop()
+                .listener(new RequestListener<Drawable>() {
+                    @Override
+                    public boolean onLoadFailed(@Nullable GlideException e, Object model,
+                                                Target<Drawable> target, boolean isFirstResource) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean onResourceReady(Drawable resource, Object model,
+                                                   Target<Drawable> target, DataSource dataSource,
+                                                   boolean isFirstResource) {
+                        if (resource == null || resource.getIntrinsicWidth() <= 0
+                                || resource.getIntrinsicHeight() <= 0) {
+                            return false;
+                        }
+                        int w = resource.getIntrinsicWidth();
+                        int h = resource.getIntrinsicHeight();
+                        ConstraintLayout.LayoutParams params =
+                                (ConstraintLayout.LayoutParams) b.albumThumb.getLayoutParams();
+                        String ratio = w + ":" + h;
+                        if (!ratio.equals(params.dimensionRatio)) {
+                            params.dimensionRatio = ratio;
+                            b.albumThumb.setLayoutParams(params);
+                        }
+                        return false;
+                    }
+                })
+                .into(b.albumThumb);
 
         boolean isSelected = selected.contains(position);
         b.albumRing.setVisibility(isSelected ? View.VISIBLE : View.GONE);
@@ -81,13 +125,15 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
         b.albumDim.setVisibility(selectionMode && !isSelected ? View.VISIBLE : View.GONE);
 
         b.albumThumb.setOnClickListener(v -> {
-            if (listener != null) {
-                listener.onClick(position, url);
+            int adapterPosition = holder.getBindingAdapterPosition();
+            if (adapterPosition != RecyclerView.NO_POSITION && listener != null) {
+                listener.onClick(adapterPosition, url);
             }
         });
         b.albumThumb.setOnLongClickListener(v -> {
-            if (!selectionMode && listener != null) {
-                listener.onLongClick(position);
+            int adapterPosition = holder.getBindingAdapterPosition();
+            if (!selectionMode && adapterPosition != RecyclerView.NO_POSITION && listener != null) {
+                listener.onLongClick(adapterPosition);
                 return true;
             }
             return false;

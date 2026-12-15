@@ -182,6 +182,7 @@ public final class DouyinParser {
         Set<String> liveUrls = new LinkedHashSet<>();
         Set<String> staticUrls = new LinkedHashSet<>();
         Set<String> watermarkUrls = new LinkedHashSet<>();
+        Map<String, String> liveCoverByVideoPath = new LinkedHashMap<>();
 
         for (int i = 0; i < images.length(); i++) {
             JSONObject img = images.optJSONObject(i);
@@ -200,8 +201,9 @@ public final class DouyinParser {
                     || "gif".equalsIgnoreCase(img.optString("format"))
                     || "live".equalsIgnoreCase(img.optString("image_type"));
 
-            // Live 图优先取视频地址
+            // Live 图优先取视频地址，同时按当前图片索引保留静态封面。
             if (hasVideo && animated) {
+                String coverUrl = first(img.optJSONArray("url_list"));
                 String playUrl = null;
                 JSONObject play = imgVideo.optJSONObject("play_addr");
                 if (play != null) {
@@ -214,7 +216,10 @@ public final class DouyinParser {
                     }
                 }
                 if (playUrl != null) {
-                    liveUrls.add(cleanWatermark(playUrl));
+                    String videoUrl = cleanWatermark(playUrl);
+                    liveUrls.add(videoUrl);
+                    liveCoverByVideoPath.put(urlPathKey(videoUrl),
+                            coverUrl != null ? coverUrl : videoUrl);
                     continue;
                 }
             }
@@ -278,9 +283,13 @@ public final class DouyinParser {
 
         Set<String> seenPaths = new LinkedHashSet<>();
         for (String url : finalUrls) {
-            String path = url.contains("?") ? url.substring(0, url.indexOf('?')) : url;
+            String path = urlPathKey(url);
             if (seenPaths.add(path)) {
                 album.urls.add(url);
+                if (album.live) {
+                    String cover = liveCoverByVideoPath.get(path);
+                    album.coverUrls.add(cover != null ? cover : url);
+                }
             }
         }
         return album.urls.isEmpty() ? null : album;
@@ -350,6 +359,11 @@ public final class DouyinParser {
 
     private static String noWatermark(String url) {
         return url.replace("playwm", "play");
+    }
+
+    private static String urlPathKey(String url) {
+        int query = url == null ? -1 : url.indexOf('?');
+        return query >= 0 ? url.substring(0, query) : url;
     }
 
     private static String cleanWatermark(String url) {

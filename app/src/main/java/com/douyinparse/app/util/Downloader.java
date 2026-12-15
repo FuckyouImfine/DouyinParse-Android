@@ -30,8 +30,8 @@ public final class Downloader {
     private Downloader() {
     }
 
-    public static Uri save(Context context, InputStream input, String fileName, String mime,
-                           boolean image, long contentLength, Progress progress) throws IOException {
+    public static long save(Context context, InputStream input, String fileName, String mime,
+                            boolean image, long contentLength, Progress progress) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         try (InputStream in = input) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -50,25 +50,34 @@ public final class Downloader {
                 if (uri == null) {
                     throw new IOException("无法在相册中创建文件");
                 }
-                boolean success = false;
+
+                long bytes = 0;
+                boolean published = false;
                 try {
                     OutputStream out = resolver.openOutputStream(uri);
                     if (out == null) {
                         throw new IOException("无法写入相册");
                     }
                     try (OutputStream output = out) {
-                        copy(in, output, contentLength, progress);
+                        bytes = copy(in, output, contentLength, progress);
                     }
-                    success = true;
+                    if (bytes <= 0) {
+                        throw new IOException("下载内容为空");
+                    }
+
+                    ContentValues finish = new ContentValues();
+                    finish.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    int updated = resolver.update(uri, finish, null, null);
+                    if (updated <= 0) {
+                        throw new IOException("相册文件更新失败");
+                    }
+                    published = true;
+                    return bytes;
                 } finally {
-                    if (!success) {
+                    if (!published) {
                         resolver.delete(uri, null, null);
                     }
                 }
-                ContentValues finish = new ContentValues();
-                finish.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                resolver.update(uri, finish, null, null);
-                return uri;
             }
 
             File dir = new File(Environment.getExternalStoragePublicDirectory(
@@ -77,24 +86,38 @@ public final class Downloader {
                 throw new IOException("无法创建保存目录");
             }
             File file = uniqueFile(dir, fileName);
-            try (OutputStream out = new FileOutputStream(file)) {
-                copy(in, out, contentLength, progress);
+            long bytes = 0;
+            try {
+                try (OutputStream out = new FileOutputStream(file)) {
+                    bytes = copy(in, out, contentLength, progress);
+                }
+                if (bytes <= 0) {
+                    throw new IOException("下载内容为空");
+                }
+            } catch (IOException e) {
+                if (file.exists()) {
+                    // 避免网络中断或空响应在公共目录留下 0 字节残文件。
+                    file.delete();
+                }
+                throw e;
             }
             MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
                     new String[]{mime}, null);
-            return Uri.fromFile(file);
+            return bytes;
         }
     }
 
-    private static void copy(InputStream in, OutputStream out, long contentLength,
+    private static long copy(InputStream in, OutputStream out, long contentLength,
                              Progress progress) throws IOException {
         byte[] buffer = new byte[64 * 1024];
         long total = 0;
         long lastNotify = 0;
         int read;
         while ((read = in.read(buffer)) != -1) {
-            out.write(buffer, 0, read);
-            total += read;
+            if (read > 0) {
+                out.write(buffer, 0, read);
+                total += read;
+            }
             long now = System.currentTimeMillis();
             if (progress != null && now - lastNotify > 200) {
                 lastNotify = now;
@@ -105,6 +128,7 @@ public final class Downloader {
         if (progress != null) {
             progress.onProgress(total, contentLength > 0 ? contentLength : total);
         }
+        return total;
     }
 
     private static File uniqueFile(File dir, String fileName) {

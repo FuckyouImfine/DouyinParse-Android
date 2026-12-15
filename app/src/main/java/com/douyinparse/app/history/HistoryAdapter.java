@@ -155,9 +155,10 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     View divider = new View(context);
                     LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-                    params.setMarginStart(dp(66));
+                    params.setMarginStart(dp(60));
                     divider.setLayoutParams(params);
-                    divider.setBackgroundColor(0x14606070);
+                    divider.setBackgroundColor(
+                            androidx.core.content.ContextCompat.getColor(context, R.color.hairline));
                     container.addView(divider);
                 }
                 ItemHistoryRowBinding rowBinding = ItemHistoryRowBinding.inflate(

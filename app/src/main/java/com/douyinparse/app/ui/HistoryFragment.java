@@ -43,6 +43,8 @@ public class HistoryFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        ScreenInsets.appendBottomInset(b.getRoot());
+
         adapter = new HistoryAdapter(new HistoryAdapter.Listener() {
             @Override
             public void onClick(HistoryRecord record) {

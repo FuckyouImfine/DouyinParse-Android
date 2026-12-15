@@ -1,36 +1,65 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#FF4B6B</color>
-    <color name="brand_dark">#FF6584</color>
-    <color name="brand_2">#FF7A8E</color>
-    <color name="brand_soft">#2E161C</color>
-    <color name="on_brand">#FFFFFF</color>
-    <color name="brand_container">#4A1220</color>
-    <color name="on_brand_container">#FFD9E0</color>
+    <color name="brand">#9D92FF</color>
+    <color name="brand_dark">#8A7CF5</color>
+    <color name="brand_2">#B7AEFF</color>
+    <color name="brand_soft">#2A2447</color>
+    <color name="on_brand">#151226</color>
+    <color name="brand_container">#342C5E</color>
+    <color name="on_brand_container">#E7E2FF</color>
 
-    <color name="cyan">#2FD3D9</color>
-    <color name="cyan_light">#25F4EE</color>
-    <color name="cyan_soft">#12292B</color>
-    <color name="success">#3DD68C</color>
-    <color name="success_soft">#12291D</color>
-    <color name="warn">#F0A54A</color>
-    <color name="warn_soft">#2B2013</color>
+    <color name="cyan">#6FE39B</color>
+    <color name="cyan_light">#30D158</color>
+    <color name="cyan_soft">#14291D</color>
+    <color name="success">#6FE39B</color>
+    <color name="success_soft">#14291D</color>
+    <color name="warn">#FFD37A</color>
+    <color name="warn_soft">#332713</color>
+    <color name="danger">#FF8A82</color>
+    <color name="danger_soft">#3A1D1B</color>
 
-    <color name="bg">#0C0E12</color>
-    <color name="surface">#16191F</color>
-    <color name="surface_2">#1D2128</color>
-    <color name="surface_variant">#1D2128</color>
-    <color name="line">#272C34</color>
-    <color name="outline">#272C34</color>
-    <color name="ink">#F2F4F7</color>
-    <color name="ink_2">#A2ABB8</color>
-    <color name="ink_3">#6F7784</color>
-    <color name="text_primary">#F2F4F7</color>
-    <color name="text_secondary">#A2ABB8</color>
-    <color name="chip_bg">#2E161C</color>
+    <color name="bg">#000000</color>
+    <color name="surface">#1C1C1E</color>
+    <color name="surface_2">#2C2C2E</color>
+    <color name="surface_variant">#2C2C2E</color>
+    <color name="line">#38383A</color>
+    <color name="outline">#48484A</color>
+    <color name="separator">#38383A</color>
+    <color name="hairline">#26FFFFFF</color>
+
+    <color name="ink">#F5F5F7</color>
+    <color name="ink_2">#AEAEB2</color>
+    <color name="ink_3">#8E8E93</color>
+    <color name="text_primary">#F5F5F7</color>
+    <color name="text_secondary">#AEAEB2</color>
+    <color name="chip_bg">#2A2447</color>
+
+    <color name="glass_top">#D9242428</color>
+    <color name="glass_bottom">#B31C1C1E</color>
+    <color name="glass_stroke">#26FFFFFF</color>
+    <color name="glass_field">#2C2C2E</color>
+    <color name="glass_button">#2C2C2E</color>
+    <color name="glass_icon">#3A3A3C</color>
+    <color name="tabbar_solid">#D91C1C1E</color>
+    <color name="tabbar_stroke">#26FFFFFF</color>
+    <color name="tab_pill">#2C2C2E</color>
+    <color name="liquid_outer_tint">#3DFFFFFF</color>
+    <color name="liquid_pill_tint">#596C5CE7</color>
+    <color name="liquid_edge">#40FFFFFF</color>
+    <color name="liquid_pill_edge">#739D92FF</color>
+    <color name="segment_track">#3DFFFFFF</color>
+
+    <!-- 清晰度分段选择器位于 res/color/qchip_*.xml -->
+    <color name="qchip_checked_bg">#3A3A3C</color>
+    <color name="qchip_checked_text">#C8C0FF</color>
+
+    <color name="pick_ring">#F29D92FF</color>
+    <color name="tile_dim">#66000000</color>
+    <color name="icon_soft_purple">#299D92FF</color>
+    <color name="icon_soft_orange">#29FFD60A</color>
+    <color name="icon_soft_green">#2930D158</color>
+
     <color name="overlay">#99000000</color>
-    <color name="on_cyan">#08282A</color>
-    <color name="white">#FFFFFF</color>
     <color name="scrim">#B3000000</color>
-    <color name="launcher_background">#FFFFFF</color>
+    <color name="launcher_background">#241D3D</color>
 </resources>

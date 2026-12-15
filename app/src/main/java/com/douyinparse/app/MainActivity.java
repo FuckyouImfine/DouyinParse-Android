@@ -1,16 +1,15 @@
 package com.douyinparse.app;
 
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.os.Bundle;
-import android.view.View;
-import android.widget.ImageView;
-import android.widget.TextView;
+import android.view.ViewGroup;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentTransaction;
 
@@ -33,6 +32,21 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        binding.bottomNav.setBackdropSource(binding.container);
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (root, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout());
+            binding.container.setPadding(0, bars.top, 0, 0);
+
+            ViewGroup.MarginLayoutParams navParams =
+                    (ViewGroup.MarginLayoutParams) binding.bottomNav.getLayoutParams();
+            navParams.bottomMargin = dp(18) + bars.bottom;
+            binding.bottomNav.setLayoutParams(navParams);
+            binding.bottomNav.refreshBackdrop();
+            return windowInsets;
+        });
 
         fragments[0] = findOrCreate(TAGS[0], ParseFragment::new);
         fragments[1] = findOrCreate(TAGS[1], HistoryFragment::new);
@@ -44,7 +58,8 @@ public class MainActivity extends AppCompatActivity {
         }
         binding.bottomNav.findViewById(NAV_IDS[0]).setClickable(true);
         showTab(0);
-        applyNav(0);
+        binding.bottomNav.setSelectedIndex(0, false);
+        binding.bottomNav.refreshBackdrop();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -74,6 +89,7 @@ public class MainActivity extends AppCompatActivity {
         }
         showTab(index);
         applyNav(index);
+        binding.bottomNav.refreshBackdrop();
     }
 
     /** 历史页点按一条记录：切到解析页并立刻重新解析。 */
@@ -117,20 +133,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void applyNav(int index) {
-        for (int i = 0; i < NAV_IDS.length; i++) {
-            View item = binding.bottomNav.findViewById(NAV_IDS[i]);
-            boolean selected = i == index;
-            item.setBackgroundResource(selected ? R.drawable.bg_tab_pill : android.R.color.transparent);
-            int color = ContextCompat.getColor(this, selected ? R.color.brand : R.color.ink_3);
-            TextView label = item.findViewById(
-                    i == 0 ? R.id.nav_parse_label
-                            : i == 1 ? R.id.nav_history_label : R.id.nav_settings_label);
-            ImageView icon = item.findViewById(
-                    i == 0 ? R.id.nav_parse_icon
-                            : i == 1 ? R.id.nav_history_icon : R.id.nav_settings_icon);
-            label.setTextColor(color);
-            icon.setImageTintList(ColorStateList.valueOf(color));
-        }
+        binding.bottomNav.setSelectedIndex(index, true);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void handleIntent(Intent intent) {

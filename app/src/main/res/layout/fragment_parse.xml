@@ -5,13 +5,14 @@
     android:layout_height="match_parent"
     android:clipToPadding="false"
     android:fillViewport="true"
-    android:paddingBottom="104dp">
+    android:overScrollMode="never"
+    android:paddingBottom="112dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="18dp">
+        android:paddingHorizontal="16dp">
 
         <!-- 品牌头 -->
         <LinearLayout
@@ -19,17 +20,16 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingTop="6dp"
-            android:paddingBottom="14dp">
+            android:paddingTop="8dp"
+            android:paddingBottom="12dp">
 
             <com.google.android.material.card.MaterialCardView
-                android:layout_width="46dp"
-                android:layout_height="46dp"
+                android:layout_width="42dp"
+                android:layout_height="42dp"
                 app:cardBackgroundColor="@color/surface"
-                app:cardCornerRadius="14dp"
+                app:cardCornerRadius="12dp"
                 app:cardElevation="0dp"
-                app:strokeColor="@color/glass_stroke"
-                app:strokeWidth="1dp">
+                app:strokeWidth="0dp">
 
                 <ImageView
                     android:id="@+id/app_logo"
@@ -44,7 +44,7 @@
                 style="@style/TextAppearance.App.BrandTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="11dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
                 android:maxLines="1"
@@ -88,16 +88,16 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="52dp"
                 android:background="@drawable/bg_glass_field"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingStart="14dp"
-                android:paddingEnd="8dp">
+                android:paddingEnd="7dp">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
+                    android:layout_width="19dp"
+                    android:layout_height="19dp"
                     android:contentDescription="@string/hint_link"
                     android:src="@drawable/ic_link"
                     app:tint="@color/ink_3" />
@@ -105,7 +105,7 @@
                 <EditText
                     android:id="@+id/input_text"
                     android:layout_width="0dp"
-                    android:layout_height="44dp"
+                    android:layout_height="match_parent"
                     android:layout_marginStart="10dp"
                     android:layout_weight="1"
                     android:background="@null"
@@ -115,7 +115,6 @@
                     android:imeOptions="actionDone"
                     android:inputType="textUri"
                     android:maxLines="1"
-                    android:minHeight="44dp"
                     android:paddingStart="0dp"
                     android:paddingTop="0dp"
                     android:paddingEnd="2dp"
@@ -125,12 +124,12 @@
                     android:textAlignment="viewStart"
                     android:textColor="@color/ink"
                     android:textColorHint="@color/ink_3"
-                    android:textSize="13.5sp" />
+                    android:textSize="15sp" />
 
                 <TextView
                     android:id="@+id/btn_paste"
                     android:layout_width="wrap_content"
-                    android:layout_height="34dp"
+                    android:layout_height="36dp"
                     android:background="@drawable/bg_pill_brand"
                     android:clickable="true"
                     android:focusable="true"
@@ -138,7 +137,7 @@
                     android:paddingHorizontal="14dp"
                     android:text="@string/paste"
                     android:textColor="@color/brand"
-                    android:textSize="12.5sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -150,10 +149,10 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:paddingHorizontal="4dp"
-                android:paddingVertical="8dp"
+                android:paddingVertical="9dp"
                 android:text="@string/clipboard_found"
                 android:textColor="@color/brand"
-                android:textSize="12sp"
+                android:textSize="13sp"
                 android:visibility="gone" />
 
             <com.google.android.material.button.MaterialButton
@@ -161,7 +160,7 @@
                 style="@style/Widget.App.Button"
                 android:layout_width="match_parent"
                 android:layout_height="52dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="11dp"
                 android:text="@string/parse_link"
                 app:icon="@drawable/ic_bolt" />
         </LinearLayout>
@@ -175,7 +174,7 @@
             android:layout_marginTop="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="16dp"
+            android:padding="17dp"
             android:visibility="gone">
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
@@ -184,7 +183,7 @@
                 android:layout_height="wrap_content"
                 android:indeterminate="true"
                 app:indicatorColor="@color/brand"
-                app:indicatorSize="20dp"
+                app:indicatorSize="21dp"
                 app:trackThickness="2.5dp" />
 
             <TextView
@@ -195,7 +194,7 @@
                 android:layout_weight="1"
                 android:text="@string/parsing"
                 android:textColor="@color/ink_2"
-                android:textSize="14sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
         <!-- 错误提示 -->
@@ -206,7 +205,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:orientation="vertical"
-            android:padding="16dp"
+            android:padding="17dp"
             android:visibility="gone">
 
             <TextView
@@ -215,12 +214,12 @@
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
                 android:textColor="@color/ink"
-                android:textSize="13.5sp" />
+                android:textSize="15sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:gravity="end|center_vertical"
                 android:orientation="horizontal">
 
@@ -239,8 +238,8 @@
                     android:id="@+id/btn_retry"
                     style="@style/Widget.App.Button.Outlined"
                     android:layout_width="wrap_content"
-                    android:layout_height="42dp"
-                    android:minHeight="42dp"
+                    android:layout_height="46dp"
+                    android:minHeight="46dp"
                     android:text="@string/retry" />
             </LinearLayout>
         </LinearLayout>
@@ -259,13 +258,13 @@
             <FrameLayout
                 android:id="@+id/cover_frame"
                 android:layout_width="match_parent"
-                android:layout_height="182dp">
+                android:layout_height="210dp">
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     app:cardBackgroundColor="@color/surface_2"
-                    app:cardCornerRadius="22dp"
+                    app:cardCornerRadius="14dp"
                     app:cardElevation="0dp">
 
                     <ImageView
@@ -280,24 +279,24 @@
                 <TextView
                     android:id="@+id/type_badge"
                     android:layout_width="wrap_content"
-                    android:layout_height="26dp"
+                    android:layout_height="25dp"
                     android:layout_gravity="start|top"
-                    android:layout_margin="12dp"
+                    android:layout_margin="11dp"
                     android:background="@drawable/bg_badge"
                     android:gravity="center"
-                    android:paddingHorizontal="10dp"
+                    android:paddingHorizontal="9dp"
                     android:text="@string/type_video"
                     android:textColor="@color/white"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <ImageView
-                    android:layout_width="52dp"
-                    android:layout_height="52dp"
+                    android:layout_width="54dp"
+                    android:layout_height="54dp"
                     android:layout_gravity="center"
                     android:background="@drawable/bg_play"
                     android:contentDescription="@string/type_video"
-                    android:padding="16dp"
+                    android:padding="17dp"
                     android:src="@drawable/ic_play"
                     app:tint="@color/white" />
 
@@ -306,12 +305,12 @@
                     android:layout_width="wrap_content"
                     android:layout_height="24dp"
                     android:layout_gravity="end|bottom"
-                    android:layout_margin="12dp"
+                    android:layout_margin="11dp"
                     android:background="@drawable/bg_badge"
                     android:gravity="center"
                     android:paddingHorizontal="9dp"
                     android:textColor="@color/white"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </FrameLayout>
 
@@ -323,8 +322,8 @@
                 android:orientation="horizontal">
 
                 <FrameLayout
-                    android:layout_width="40dp"
-                    android:layout_height="40dp">
+                    android:layout_width="42dp"
+                    android:layout_height="42dp">
 
                     <com.google.android.material.imageview.ShapeableImageView
                         android:id="@+id/avatar_image"
@@ -341,7 +340,7 @@
                         android:background="@drawable/bg_avatar"
                         android:gravity="center"
                         android:textColor="@color/white"
-                        android:textSize="14sp"
+                        android:textSize="15sp"
                         android:textStyle="bold" />
                 </FrameLayout>
 
@@ -359,7 +358,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:textColor="@color/ink"
-                        android:textSize="15sp"
+                        android:textSize="17sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -370,7 +369,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:textColor="@color/ink_3"
-                        android:textSize="11.5sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
@@ -382,7 +381,7 @@
                     android:paddingHorizontal="11dp"
                     android:text="@string/type_video"
                     android:textColor="@color/brand"
-                    android:textSize="11sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -395,33 +394,33 @@
                 android:lineSpacingExtra="4dp"
                 android:maxLines="6"
                 android:textColor="@color/ink"
-                android:textSize="13.5sp" />
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/desc_copy_hint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="5dp"
                 android:gravity="end"
                 android:text="@string/caption_copy_hint"
                 android:textColor="@color/ink_3"
-                android:textSize="10.5sp"
+                android:textSize="12sp"
                 android:visibility="gone" />
 
             <TextView
                 android:id="@+id/stats"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="9dp"
                 android:textColor="@color/ink_3"
-                android:textSize="11.5sp" />
+                android:textSize="13sp" />
 
             <!-- 清晰度分段 -->
             <LinearLayout
                 android:id="@+id/quality_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="15dp"
                 android:orientation="vertical">
 
                 <TextView
@@ -457,7 +456,7 @@
                 android:id="@+id/album_section"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="14dp"
                 android:orientation="vertical"
                 android:visibility="gone">
 
@@ -474,28 +473,28 @@
                         android:layout_weight="1"
                         android:text="@string/album_title"
                         android:textColor="@color/ink"
-                        android:textSize="13sp"
+                        android:textSize="17sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/album_hint"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:paddingStart="8dp"
                         android:text="@string/album_multi_hint"
                         android:textColor="@color/brand"
-                        android:textSize="11sp"
-                        android:textStyle="bold" />
+                        android:textSize="13sp" />
 
                     <TextView
                         android:id="@+id/album_cancel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:paddingHorizontal="4dp"
-                        android:paddingVertical="2dp"
+                        android:paddingStart="10dp"
+                        android:paddingTop="4dp"
+                        android:paddingBottom="4dp"
                         android:text="@string/album_cancel"
                         android:textColor="@color/danger"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold"
+                        android:textSize="14sp"
                         android:visibility="gone" />
                 </LinearLayout>
 
@@ -503,7 +502,8 @@
                     android:id="@+id/album_grid"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="9dp"
+                    android:clipToPadding="false"
                     android:nestedScrollingEnabled="false"
                     android:overScrollMode="never" />
             </LinearLayout>
@@ -511,7 +511,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
+                android:layout_marginTop="15dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
@@ -519,12 +519,19 @@
                     style="@style/Widget.App.Button"
                     android:layout_width="0dp"
                     android:layout_height="52dp"
-                    android:layout_weight="1.45"
+                    android:layout_weight="1.55"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
                     android:text="@string/download"
+                    android:textSize="15sp"
+                    app:iconPadding="5dp"
+                    app:iconSize="18dp"
                     app:icon="@drawable/ic_download" />
 
                 <Space
-                    android:layout_width="10dp"
+                    android:layout_width="9dp"
                     android:layout_height="1dp" />
 
                 <com.google.android.material.button.MaterialButton
@@ -533,7 +540,14 @@
                     android:layout_width="0dp"
                     android:layout_height="52dp"
                     android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
                     android:text="@string/copy_link"
+                    android:textSize="15sp"
+                    app:iconPadding="5dp"
+                    app:iconSize="17dp"
                     app:icon="@drawable/ic_copy" />
             </LinearLayout>
 
@@ -545,8 +559,8 @@
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
                     android:contentDescription="@string/settings_storage_title"
                     android:src="@drawable/ic_image"
                     app:tint="@color/ink_3" />

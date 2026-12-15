@@ -5,12 +5,13 @@
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
     android:gravity="center_vertical"
+    android:minHeight="68dp"
     android:orientation="horizontal"
-    android:paddingVertical="10dp">
+    android:paddingVertical="11dp">
 
     <FrameLayout
-        android:layout_width="54dp"
-        android:layout_height="54dp">
+        android:layout_width="48dp"
+        android:layout_height="48dp">
 
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/history_thumb"
@@ -30,7 +31,7 @@
             android:gravity="center"
             android:paddingHorizontal="5dp"
             android:textColor="@color/white"
-            android:textSize="8.5sp"
+            android:textSize="9sp"
             android:textStyle="bold" />
     </FrameLayout>
 
@@ -49,7 +50,7 @@
             android:lineSpacingExtra="2dp"
             android:maxLines="2"
             android:textColor="@color/ink"
-            android:textSize="13.5sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/history_meta"
@@ -58,15 +59,15 @@
             android:layout_marginTop="4dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/ink_3"
-            android:textSize="10.5sp" />
+            android:textColor="@color/ink_2"
+            android:textSize="12.5sp" />
     </LinearLayout>
 
     <ImageView
-        android:layout_width="15dp"
-        android:layout_height="15dp"
+        android:layout_width="16dp"
+        android:layout_height="16dp"
         android:layout_marginStart="8dp"
-        android:alpha="0.45"
+        android:alpha="0.5"
         android:contentDescription="@string/history_title"
         android:src="@drawable/ic_chevron_right"
         app:tint="@color/ink_3" />

@@ -10,10 +10,10 @@
         android:layout_height="wrap_content"
         android:gravity="bottom"
         android:orientation="horizontal"
-        android:paddingStart="22dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="22dp"
-        android:paddingBottom="10dp">
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
 
         <LinearLayout
             android:layout_width="0dp"
@@ -43,23 +43,22 @@
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingHorizontal="14dp"
+            android:paddingHorizontal="13dp"
             android:text="@string/history_clear"
             android:textColor="@color/danger"
-            android:textSize="12.5sp"
-            android:textStyle="bold" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_marginStart="18dp"
-        android:layout_marginEnd="18dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
         android:background="@drawable/bg_search"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="13dp"
-        android:paddingEnd="13dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
 
         <ImageView
             android:layout_width="17dp"
@@ -81,7 +80,7 @@
             android:maxLines="1"
             android:textColor="@color/ink"
             android:textColorHint="@color/ink_3"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -91,8 +90,8 @@
         android:layout_weight="1"
         android:clipToPadding="false"
         android:overScrollMode="never"
-        android:paddingTop="2dp"
-        android:paddingBottom="8dp" />
+        android:paddingTop="4dp"
+        android:paddingBottom="112dp" />
 
     <LinearLayout
         android:id="@+id/history_empty"
@@ -101,12 +100,13 @@
         android:layout_weight="1"
         android:gravity="center"
         android:orientation="vertical"
+        android:paddingBottom="80dp"
         android:visibility="gone">
 
         <ImageView
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:alpha="0.5"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:alpha="0.55"
             android:contentDescription="@string/history_empty"
             android:src="@drawable/ic_history"
             app:tint="@color/ink_3" />
@@ -114,10 +114,10 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="14dp"
             android:text="@string/history_empty"
             android:textColor="@color/ink"
-            android:textSize="15sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
@@ -125,17 +125,17 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
             android:text="@string/history_empty_hint"
-            android:textColor="@color/ink_3"
-            android:textSize="12sp" />
+            android:textColor="@color/ink_2"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="96dp"
+        android:layout_marginBottom="92dp"
         android:gravity="center"
         android:text="@string/history_footer"
         android:textColor="@color/ink_3"
-        android:textSize="10.5sp" />
+        android:textSize="12sp" />
 
 </LinearLayout>

@@ -19,6 +19,7 @@
     <string name="retry">重试</string>
 
     <string name="clipboard_found">检测到剪贴板中的抖音链接，点击填入</string>
+    <string name="clipboard_replace_found">剪贴板中有新的抖音链接，点击替换</string>
     <string name="parsing">正在解析…</string>
     <string name="resolving_link">正在识别链接…</string>
     <string name="requesting_detail">正在请求作品信息…</string>
@@ -158,6 +159,8 @@
     <string name="account_login_now">去登录</string>
     <string name="cancel">取消</string>
     <string name="image_preview">图片预览</string>
+    <string name="image_preview_count">%1$d / %2$d</string>
+    <string name="image_preview_load_failed">图片加载失败</string>
     <string name="save_this_image">保存这张</string>
     <string name="close">关闭</string>
     <string name="open_in_browser">在浏览器打开</string>

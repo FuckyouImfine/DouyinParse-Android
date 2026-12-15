@@ -4,20 +4,20 @@
     android:layout_height="wrap_content"
     android:background="@drawable/bg_download_sheet"
     android:orientation="vertical"
-    android:paddingHorizontal="18dp"
-    android:paddingTop="10dp"
-    android:paddingBottom="24dp">
+    android:paddingHorizontal="16dp"
+    android:paddingTop="9dp"
+    android:paddingBottom="22dp">
 
     <View
-        android:layout_width="38dp"
-        android:layout_height="4dp"
+        android:layout_width="36dp"
+        android:layout_height="5dp"
         android:layout_gravity="center_horizontal"
         android:background="@drawable/bg_sheet_handle" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -26,37 +26,36 @@
             android:layout_height="wrap_content"
             android:text="@string/download_tasks"
             android:textColor="@color/ink"
-            android:textSize="18sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/download_summary"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="9dp"
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/ink_3"
-            android:textSize="11sp" />
+            android:textColor="@color/ink_2"
+            android:textSize="13sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/download_close"
             style="@style/Widget.App.Button.Text"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="38dp"
             android:layout_marginStart="4dp"
             android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="9dp"
             android:text="@string/download_sheet_close"
-            android:textColor="@color/ink_3"
-            android:textSize="11.5sp" />
+            android:textColor="@color/ink_2"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -66,25 +65,26 @@
             android:layout_weight="1"
             android:text="@string/download_sheet_hint"
             android:textColor="@color/ink_3"
-            android:textSize="10.5sp" />
+            android:textSize="12.5sp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/download_clear"
             style="@style/Widget.App.Button.Text"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="38dp"
             android:layout_marginStart="8dp"
             android:minWidth="0dp"
-            android:paddingHorizontal="8dp"
+            android:paddingHorizontal="9dp"
             android:text="@string/download_clear"
-            android:textSize="11.5sp" />
+            android:textColor="@color/danger"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/download_list"
         android:layout_width="match_parent"
         android:layout_height="120dp"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="8dp"
         android:clipToPadding="false"
         android:nestedScrollingEnabled="true"
         android:overScrollMode="never" />

@@ -5,13 +5,13 @@
     android:layout_height="match_parent"
     android:clipToPadding="false"
     android:fillViewport="true"
-    android:paddingBottom="104dp">
+    android:paddingBottom="112dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="20dp">
+        android:paddingHorizontal="16dp">
 
         <TextView
             style="@style/TextAppearance.App.LargeTitle"
@@ -23,7 +23,7 @@
 
         <!-- 账号 -->
         <LinearLayout
-            style="@style/Widget.App.Glass"
+            style="@style/Widget.App.GroupCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -87,7 +87,7 @@
                         android:maxLines="1"
                         android:text="@string/account_hint"
                         android:textColor="@color/ink_3"
-                        android:textSize="11.5sp" />
+                        android:textSize="13sp" />
                 </LinearLayout>
 
                 <TextView
@@ -99,7 +99,7 @@
                     android:paddingHorizontal="9dp"
                     android:text="@string/cookie_status_short_missing"
                     android:textColor="@color/warn"
-                    android:textSize="10.5sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
@@ -107,29 +107,27 @@
                 android:id="@+id/btn_login"
                 style="@style/Widget.App.Button"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="10dp"
-                android:minHeight="44dp"
+                android:layout_height="50dp"
+                android:layout_marginTop="12dp"
                 android:text="@string/login_get_cookie"
-                android:textSize="14.5sp"
                 app:icon="@drawable/ic_person" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="9dp"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_cookie_paste"
                     style="@style/Widget.App.Button.Outlined"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:minHeight="36dp"
+                    android:minHeight="44dp"
                     android:paddingHorizontal="0dp"
                     android:text="@string/paste"
-                    android:textSize="12.5sp"
+                    android:textSize="14sp"
                     app:cornerRadius="13dp" />
 
                 <Space
@@ -140,12 +138,13 @@
                     android:id="@+id/btn_cookie_clear"
                     style="@style/Widget.App.Button.Outlined"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:minHeight="36dp"
+                    android:minHeight="44dp"
                     android:paddingHorizontal="0dp"
                     android:text="@string/clear"
-                    android:textSize="12.5sp"
+                    android:textColor="@color/danger"
+                    android:textSize="14sp"
                     app:cornerRadius="13dp" />
 
                 <Space
@@ -154,33 +153,31 @@
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_cookie_save"
-                    style="@style/Widget.App.Button.Outlined"
+                    style="@style/Widget.App.Button"
                     android:layout_width="0dp"
-                    android:layout_height="36dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
-                    android:backgroundTint="@color/brand_soft"
-                    android:minHeight="36dp"
+                    android:minHeight="44dp"
                     android:paddingHorizontal="0dp"
                     android:text="@string/save"
-                    android:textColor="@color/brand"
-                    android:textSize="12.5sp"
-                    app:strokeColor="#00FFFFFF" />
+                    android:textSize="14sp"
+                    app:cornerRadius="13dp" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:background="@drawable/bg_glass_field"
                 android:orientation="vertical"
-                android:padding="10dp">
+                android:padding="12dp">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/cookie_preview_title"
                     android:textColor="@color/ink_3"
-                    android:textSize="10sp"
+                    android:textSize="11sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -195,7 +192,7 @@
                     android:text="@string/cookie_preview_empty"
                     android:textColor="@color/ink_2"
                     android:textIsSelectable="false"
-                    android:textSize="10.5sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/cookie_preview_hint"
@@ -204,7 +201,7 @@
                     android:layout_marginTop="4dp"
                     android:text="@string/cookie_preview_hint"
                     android:textColor="@color/ink_3"
-                    android:textSize="9.5sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -218,7 +215,7 @@
             android:text="@string/settings_storage_title" />
 
         <LinearLayout
-            style="@style/Widget.App.Glass"
+            style="@style/Widget.App.GroupCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -251,14 +248,14 @@
                     android:layout_weight="1"
                     android:text="@string/settings_video_dir"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/dir_movies"
                     android:textColor="@color/ink_3"
-                    android:textSize="12.5sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <View
@@ -293,14 +290,14 @@
                     android:layout_weight="1"
                     android:text="@string/settings_image_dir"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/dir_pictures"
                     android:textColor="@color/ink_3"
-                    android:textSize="12.5sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -314,7 +311,7 @@
             android:text="@string/settings_preferences" />
 
         <LinearLayout
-            style="@style/Widget.App.Glass"
+            style="@style/Widget.App.GroupCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -354,7 +351,7 @@
                         android:layout_height="wrap_content"
                         android:text="@string/settings_auto_clip"
                         android:textColor="@color/ink"
-                        android:textSize="14sp" />
+                        android:textSize="16sp" />
 
                     <TextView
                         android:layout_width="match_parent"
@@ -362,7 +359,7 @@
                         android:layout_marginTop="2dp"
                         android:text="@string/settings_auto_clip_desc"
                         android:textColor="@color/ink_3"
-                        android:textSize="11sp" />
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <com.google.android.material.materialswitch.MaterialSwitch
@@ -404,14 +401,14 @@
                     android:layout_weight="1"
                     android:text="@string/settings_dark_mode"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_dark_mode_value"
                     android:textColor="@color/ink_3"
-                    android:textSize="12.5sp" />
+                    android:textSize="14sp" />
 
                 <ImageView
                     android:layout_width="15dp"
@@ -434,7 +431,7 @@
             android:text="@string/settings_about" />
 
         <LinearLayout
-            style="@style/Widget.App.Glass"
+            style="@style/Widget.App.GroupCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
@@ -452,14 +449,14 @@
                     android:layout_weight="1"
                     android:text="@string/settings_version"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <TextView
                     android:id="@+id/about_version"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:textColor="@color/ink_3"
-                    android:textSize="12.5sp" />
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <View
@@ -483,7 +480,7 @@
                     android:layout_weight="1"
                     android:text="@string/settings_cookie_tutorial"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <ImageView
                     android:layout_width="15dp"
@@ -515,7 +512,7 @@
                     android:layout_weight="1"
                     android:text="@string/settings_disclaimer_title"
                     android:textColor="@color/ink"
-                    android:textSize="14sp" />
+                    android:textSize="16sp" />
 
                 <ImageView
                     android:layout_width="15dp"

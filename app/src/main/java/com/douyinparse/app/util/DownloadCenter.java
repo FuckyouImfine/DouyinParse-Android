@@ -4,8 +4,11 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 
+import android.util.Log;
+
 import com.douyinparse.app.core.DouyinApi;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -209,18 +212,25 @@ public class DownloadCenter {
                     String ext = Fmt.extension(item.url, item.kind == Kind.IMAGE);
                     String fileName = item.name + ext;
                     String mime = Fmt.mime(ext);
-                    Stream stream = openStream(item.url);
-                    item.totalBytes = stream.length;
-                    Downloader.save(appContext, stream.input, fileName, mime,
-                            item.kind == Kind.IMAGE, stream.length,
-                            (done, total) -> onFileProgress(item, items, done, total));
+                    long savedBytes;
+                    try (Stream stream = openStream(item.url)) {
+                        item.totalBytes = stream.length;
+                        savedBytes = Downloader.save(appContext, stream.input, fileName, mime,
+                                item.kind == Kind.IMAGE, stream.length,
+                                (done, total) -> onFileProgress(item, items, done, total));
+                    }
+                    if (savedBytes <= 0) {
+                        throw new IOException("下载内容为空");
+                    }
                     item.status = ItemStatus.DONE;
                     item.percent = 100;
                     item.speed = 0;
-                    item.bytes = item.totalBytes > 0 ? item.totalBytes : item.bytes;
+                    item.bytes = savedBytes;
+                    item.totalBytes = savedBytes;
                     item.message = "";
                     success++;
                 } catch (Exception e) {
+                    Log.w("DownloadCenter", "download failed: " + e.getClass().getSimpleName(), e);
                     item.status = ItemStatus.FAILED;
                     item.speed = 0;
                     item.message = friendlyError(e);
@@ -248,13 +258,26 @@ public class DownloadCenter {
         });
     }
 
-    private static final class Stream {
+    private static final class Stream implements Closeable {
+        final Response response;
         final InputStream input;
         final long length;
 
-        Stream(InputStream input, long length) {
+        Stream(Response response, InputStream input, long length) {
+            this.response = response;
             this.input = input;
             this.length = length;
+        }
+
+        @Override
+        public void close() {
+            try {
+                input.close();
+            } catch (IOException ignored) {
+            }
+            if (response != null) {
+                response.close();
+            }
         }
     }
 
@@ -276,7 +299,7 @@ public class DownloadCenter {
             response.close();
             throw new IOException("空响应");
         }
-        return new Stream(body.byteStream(), body.contentLength());
+        return new Stream(response, body.byteStream(), body.contentLength());
     }
 
     private void onFileProgress(TaskState item, List<TaskState> items, long done, long totalBytes) {

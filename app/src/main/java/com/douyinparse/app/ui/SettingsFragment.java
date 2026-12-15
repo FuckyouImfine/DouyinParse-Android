@@ -40,6 +40,9 @@ public class SettingsFragment extends Fragment {
 
     private enum CookieState {MISSING, PENDING, CHECKING, VALID, INVALID}
 
+    private static final long VALID_CACHE_TTL_MS = 5 * 60 * 1000L;
+    private static final long INVALID_CACHE_TTL_MS = 30 * 1000L;
+
     private FragmentSettingsBinding b;
     private ActivityResultLauncher<Intent> loginLauncher;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -52,6 +55,9 @@ public class SettingsFragment extends Fragment {
     private String checkingCookie;
     private CookieState cookieState = CookieState.MISSING;
     private int validationVersion;
+    private String validatedCookie;
+    private CookieState validatedState;
+    private long validatedAt;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -60,7 +66,7 @@ public class SettingsFragment extends Fragment {
                 new ActivityResultContracts.StartActivityForResult(),
                 result -> {
                     if (isAdded() && result.getResultCode() == android.app.Activity.RESULT_OK) {
-                        loadCookie();
+                        loadCookie(true);
                     }
                 });
     }
@@ -76,6 +82,7 @@ public class SettingsFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        ScreenInsets.appendBottomInset(b.getRoot());
 
         b.aboutVersion.setText(BuildConfig.VERSION_NAME);
         b.btnCookieSave.setOnClickListener(v -> saveCookie());
@@ -96,14 +103,14 @@ public class SettingsFragment extends Fragment {
                 .setPositiveButton(R.string.close, null)
                 .show());
 
-        loadCookie();
+        loadCookie(false);
     }
 
     @Override
     public void onResume() {
         super.onResume();
         if (b != null) {
-            loadCookie();
+            loadCookie(false);
         }
     }
 
@@ -111,7 +118,7 @@ public class SettingsFragment extends Fragment {
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
         if (!hidden && b != null) {
-            loadCookie();
+            loadCookie(false);
         }
     }
 
@@ -128,7 +135,7 @@ public class SettingsFragment extends Fragment {
         this.validator = validator;
     }
 
-    private void loadCookie() {
+    private void loadCookie(boolean forceRevalidate) {
         if (b == null) {
             return;
         }
@@ -136,6 +143,7 @@ public class SettingsFragment extends Fragment {
         rawCookie = cookie == null ? "" : cookie.trim();
         if (rawCookie.isEmpty()) {
             checkingCookie = null;
+            clearValidationCache();
             setState(CookieState.MISSING);
             return;
         }
@@ -143,8 +151,27 @@ public class SettingsFragment extends Fragment {
             renderCookieUi();
             return;
         }
-        // 每次回到设置页都重新验证，避免 Cookie 在后台过期后仍显示「正常」。
+        if (!forceRevalidate && isValidationCacheFresh(rawCookie)) {
+            setState(validatedState);
+            return;
+        }
         validateCookie(rawCookie);
+    }
+
+    private boolean isValidationCacheFresh(String cookie) {
+        if (validatedState == null || validatedCookie == null
+                || !validatedCookie.equals(cookie) || validatedAt <= 0L) {
+            return false;
+        }
+        long ttl = validatedState == CookieState.VALID
+                ? VALID_CACHE_TTL_MS : INVALID_CACHE_TTL_MS;
+        return System.currentTimeMillis() - validatedAt < ttl;
+    }
+
+    private void clearValidationCache() {
+        validatedCookie = null;
+        validatedState = null;
+        validatedAt = 0L;
     }
 
     private void validateCookie(String cookie) {
@@ -171,16 +198,18 @@ public class SettingsFragment extends Fragment {
                     return;
                 }
                 checkingCookie = null;
+                CookieState resultState = result != null ? CookieState.VALID : CookieState.INVALID;
+                validatedCookie = target;
+                validatedState = resultState;
+                validatedAt = System.currentTimeMillis();
                 if (result != null) {
                     String nickname = result.nickname == null ? "" : result.nickname;
                     String avatar = result.avatarUrl == null ? "" : result.avatarUrl;
                     if (!nickname.isEmpty() || !avatar.isEmpty()) {
                         Prefs.setProfile(requireContext(), nickname, avatar);
                     }
-                    setState(CookieState.VALID);
-                } else {
-                    setState(CookieState.INVALID);
                 }
+                setState(resultState);
             });
         });
     }
@@ -273,6 +302,7 @@ public class SettingsFragment extends Fragment {
         validationVersion++;
         checkingCookie = null;
         rawCookie = "";
+        clearValidationCache();
         clearWebSession();
         Prefs.setCookie(requireContext(), "");
         Prefs.clearProfile(requireContext());
@@ -297,6 +327,7 @@ public class SettingsFragment extends Fragment {
         rawCookie = cookie;
         Prefs.setCookie(requireContext(), cookie);
         App.api().setCookie(cookie);
+        clearValidationCache();
         toast(getString(R.string.cookie_saved));
         validateCookie(cookie);
     }
