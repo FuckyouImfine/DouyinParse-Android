@@ -75,6 +75,16 @@ app/src/main/java/com/douyinparse/app/
 - 二维码：ZXing Core 3.5.3
 - 测试：JUnit 4 + Robolectric 4.16
 
+## 安装
+
+1. 从 [GitHub Releases](https://github.com/FuckyouImfine/DouyinParse-Android/releases/latest) 下载最新版本 APK。
+2. 在 Android 8.0（API 26）及以上设备上允许「安装未知来源应用」后点击安装。
+3. 或使用 ADB 安装（需开启 USB 调试）：
+
+```bash
+adb install -r DouyinParse-v1.4.0-release.apk
+```
+
 ## 构建
 
 环境：JDK 17+、Android SDK Platform 36、Build Tools 36.x。
