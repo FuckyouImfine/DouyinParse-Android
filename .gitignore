@@ -14,3 +14,7 @@ captures/
 *.aab
 *.jks
 *.keystore
+*.log
+*.hprof
+.kotlin/
+verification/out/

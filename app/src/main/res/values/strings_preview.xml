@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_save_added">已加入下载任务</string>
+    <string name="preview_save_failed">加入下载任务失败，请稍后重试</string>
+    <string name="preview_save_duplicate">这张图片已在保存队列中</string>
+    <string name="preview_save_live">保存图片和实况</string>
+    <string name="preview_live_badge">实况</string>
+    <string name="preview_loading_text">正在加载原图…</string>
+    <string name="preview_error_subtitle">网络似乎开小差了，请检查网络后重试</string>
+    <string name="preview_retry_reload">重新加载</string>
+    <string name="preview_gesture_hint">左右滑动切换  ·  双指缩放</string>
+    <string name="preview_zoom_reset">轻点复原</string>
+    <string name="preview_live_loading_hint">实况加载中…</string>
+    <string name="preview_live_playing_hint">实况播放中 · 轻点画面暂停</string>
+    <string name="preview_live_paused_hint">实况已暂停 · 轻点画面播放</string>
+    <string name="preview_live_error_hint">实况加载失败 · 轻点画面重试</string>
+</resources>

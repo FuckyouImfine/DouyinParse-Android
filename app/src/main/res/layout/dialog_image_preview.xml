@@ -17,90 +17,199 @@
         android:layout_width="match_parent"
         android:layout_height="132dp"
         android:layout_gravity="top"
-        android:background="@drawable/bg_preview_scrim_top" />
+        android:background="@drawable/bg_preview_scrim_top"
+        android:visibility="gone" />
 
-    <LinearLayout
+    <FrameLayout
         android:id="@+id/preview_top_bar"
         android:layout_width="match_parent"
         android:layout_height="44dp"
         android:layout_gravity="top"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp">
 
         <ImageView
             android:id="@+id/preview_close"
             android:layout_width="40dp"
             android:layout_height="40dp"
+            android:layout_gravity="start|top"
+            android:layout_marginTop="2dp"
             android:background="@drawable/bg_preview_glass_circle"
             android:contentDescription="@string/close"
             android:padding="10dp"
             android:src="@drawable/ic_close"
             app:tint="@color/white" />
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
         <TextView
             android:id="@+id/preview_count"
             android:layout_width="wrap_content"
-            android:layout_height="34dp"
+            android:layout_height="36dp"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="4dp"
             android:background="@drawable/bg_preview_count_pill"
             android:gravity="center"
-            android:minWidth="64dp"
-            android:paddingHorizontal="14dp"
+            android:includeFontPadding="false"
+            android:minWidth="72dp"
+            android:paddingStart="15dp"
+            android:paddingEnd="15dp"
+            android:text="1 / 1"
             android:textColor="@color/white"
             android:textSize="14sp"
             android:textStyle="bold"
-            tools:ignore="HardcodedText"
-            android:text="1 / 1" />
+            tools:ignore="HardcodedText" />
 
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
+        <LinearLayout
+            android:id="@+id/preview_live_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_preview_live_badge"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="11dp"
+            android:paddingEnd="13dp"
+            android:visibility="gone">
 
-        <View
-            android:layout_width="40dp"
-            android:layout_height="40dp" />
-    </LinearLayout>
+            <ImageView
+                android:id="@+id/preview_live_icon"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_preview_live"
+                app:tint="@color/white" />
+
+            <TextView
+                android:id="@+id/preview_live_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.03"
+                android:text="@string/preview_live_badge"
+                android:textColor="@color/white"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="214dp"
         android:layout_gravity="bottom"
-        android:background="@drawable/bg_preview_scrim_bottom" />
+        android:background="@drawable/bg_preview_scrim_bottom"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/preview_gesture_hint"
+        android:layout_width="wrap_content"
+        android:layout_height="28dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="136dp"
+        android:background="@drawable/bg_preview_glass_pill"
+        android:gravity="center"
+        android:includeFontPadding="false"
+        android:paddingStart="13dp"
+        android:paddingEnd="13dp"
+        android:text="@string/preview_gesture_hint"
+        android:textColor="#B8FFFFFF"
+        android:textSize="11.5sp" />
 
     <LinearLayout
         android:id="@+id/preview_bottom_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:layout_marginBottom="24dp"
+        android:background="@drawable/bg_preview_dock"
         android:orientation="vertical"
-        android:paddingHorizontal="20dp"
-        android:paddingBottom="10dp">
+        android:padding="12dp">
 
         <LinearLayout
             android:id="@+id/preview_dots"
             android:layout_width="match_parent"
-            android:layout_height="20dp"
+            android:layout_height="18dp"
             android:gravity="center"
             android:orientation="horizontal" />
 
-        <androidx.appcompat.widget.AppCompatButton
+        <LinearLayout
             android:id="@+id/preview_save"
             android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:layout_marginTop="12dp"
+            android:layout_height="52dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_preview_save"
-            android:drawablePadding="9dp"
-            android:paddingHorizontal="18dp"
-            android:text="@string/save_this_image"
-            android:textColor="@color/white"
-            android:textSize="17sp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp">
+
+            <ImageView
+                android:id="@+id/preview_save_icon"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_preview_download"
+                app:tint="@color/white" />
+
+            <TextView
+                android:id="@+id/preview_save_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.01"
+                android:text="@string/save_this_image"
+                android:textColor="@color/white"
+                android:textSize="16.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:id="@+id/preview_home_indicator"
+        android:layout_width="134dp"
+        android:layout_height="5dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_preview_home_indicator" />
+
+    <LinearLayout
+        android:id="@+id/preview_zoom_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="34dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="58dp"
+        android:background="@drawable/bg_preview_glass_pill"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/preview_zoom_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:letterSpacing="0.01"
+            android:text="2.0×"
+            android:textColor="#F2FFFFFF"
+            android:textSize="13sp"
             android:textStyle="bold"
-            app:drawableStartCompat="@drawable/ic_download" />
+            tools:ignore="HardcodedText" />
+
+        <TextView
+            android:id="@+id/preview_zoom_reset"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:includeFontPadding="false"
+            android:text="@string/preview_zoom_reset"
+            android:textColor="#8FFFFFFF"
+            android:textSize="11sp" />
     </LinearLayout>
 </FrameLayout>

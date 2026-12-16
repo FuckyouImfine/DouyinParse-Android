@@ -30,6 +30,16 @@ public class ZoomImageView extends AppCompatImageView {
         void onDismissConfirmed();
     }
 
+    /** 缩放倍率变化回调，供预览页显示放大态顶部胶囊并隐藏其余控制层。 */
+    public interface ZoomListener {
+        void onZoomChanged(float zoomFactor);
+    }
+
+    /** 单击回调（不干扰双击缩放），供实况视频切换播放/暂停。 */
+    public interface TapListener {
+        void onSingleTapConfirmed();
+    }
+
     private static final float MAX_ZOOM_FACTOR = 4f;
     private static final float DOUBLE_TAP_ZOOM = 2f;
 
@@ -65,6 +75,12 @@ public class ZoomImageView extends AppCompatImageView {
     @Nullable
     private DismissListener dismissListener;
 
+    @Nullable
+    private ZoomListener zoomListener;
+
+    @Nullable
+    private TapListener tapListener;
+
     public ZoomImageView(@NonNull Context context) {
         this(context, null);
     }
@@ -79,6 +95,15 @@ public class ZoomImageView extends AppCompatImageView {
 
     public void setDismissListener(@Nullable DismissListener listener) {
         dismissListener = listener;
+    }
+
+    public void setZoomListener(@Nullable ZoomListener listener) {
+        zoomListener = listener;
+        notifyZoomChanged();
+    }
+
+    public void setTapListener(@Nullable TapListener listener) {
+        tapListener = listener;
     }
 
     private void initGestures(Context context) {
@@ -114,6 +139,9 @@ public class ZoomImageView extends AppCompatImageView {
     private void resetBaseMatrix() {
         Drawable drawable = getDrawable();
         if (drawable == null || getWidth() <= 0 || getHeight() <= 0) {
+            baseScale = 1f;
+            scale = 1f;
+            notifyZoomChanged();
             return;
         }
         float drawableWidth = drawable.getIntrinsicWidth();
@@ -129,6 +157,7 @@ public class ZoomImageView extends AppCompatImageView {
         transX = (getWidth() - drawableWidth * scale) / 2f;
         transY = (getHeight() - drawableHeight * scale) / 2f;
         applyMatrix();
+        notifyZoomChanged();
     }
 
     private void applyMatrix() {
@@ -136,6 +165,13 @@ public class ZoomImageView extends AppCompatImageView {
         imageMatrix.postScale(scale, scale);
         imageMatrix.postTranslate(transX, transY);
         setImageMatrix(imageMatrix);
+    }
+
+    private void notifyZoomChanged() {
+        if (zoomListener != null) {
+            float factor = baseScale > 0f && scale > 0f ? scale / baseScale : 1f;
+            zoomListener.onZoomChanged(factor);
+        }
     }
 
     private boolean isZoomed() {
@@ -334,6 +370,7 @@ public class ZoomImageView extends AppCompatImageView {
             transX = startX + (targetX - startX) * p;
             transY = startY + (targetY - startY) * p;
             applyMatrix();
+            notifyZoomChanged();
         });
         animator.start();
         transformAnimator = animator;
@@ -373,6 +410,7 @@ public class ZoomImageView extends AppCompatImageView {
             transY = focusY - (focusY - transY) * ratio;
             clampTranslation();
             applyMatrix();
+            notifyZoomChanged();
             return true;
         }
 
@@ -388,6 +426,14 @@ public class ZoomImageView extends AppCompatImageView {
     private class GestureListener extends GestureDetector.SimpleOnGestureListener {
         @Override
         public boolean onDown(@NonNull MotionEvent e) {
+            return true;
+        }
+
+        @Override
+        public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
+            if (tapListener != null) {
+                tapListener.onSingleTapConfirmed();
+            }
             return true;
         }
 

@@ -30,6 +30,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
+import org.robolectric.shadows.ShadowToast;
 
 import java.lang.reflect.Method;
 
@@ -331,6 +333,121 @@ public class UiSmokeTest {
     }
 
     @Test
+    public void parsePageRemovesSaveHintAndPlaceholder() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+        bind(fragment, DouyinParser.parse(new JSONObject(albumJson())));
+        idle();
+
+        assertEquals("布局中不应再存在 save_hint 视图", 0,
+                activity.getResources().getIdentifier("save_hint", "id", activity.getPackageName()));
+        View resultCard = activity.findViewById(R.id.result_card);
+        assertNotNull(resultCard);
+        assertFalse("结果卡片不应保留旧的保存目录描述",
+                containsText(resultCard, "保存到 Pictures/猫の梦"));
+        assertFalse("结果卡片不应保留 Live 图按视频保存描述",
+                containsText(resultCard, "Live 图按视频保存"));
+        assertFalse("结果卡片不应保留旧视频保存描述",
+                containsText(resultCard, "保存到 Movies/猫の梦"));
+    }
+
+    @Test
+    public void manualPasteRejectsNonDouyinWithoutChangingInputOrParsing() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ShadowToast.reset();
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("share", "https://www.bilibili.com/"));
+
+        activity.findViewById(R.id.btn_paste).performClick();
+        idle();
+
+        assertEquals("请输入抖音分享链接", ShadowToast.getTextOfLatestToast());
+        TextView input = activity.findViewById(R.id.input_text);
+        assertEquals("非法链接不应写入输入框", "", input.getText().toString());
+
+        ShadowToast.reset();
+        ShadowDialog.reset();
+        input.setText("https://www.bilibili.com/");
+        activity.findViewById(R.id.btn_parse).performClick();
+        idle();
+        assertEquals("请输入抖音分享链接", ShadowToast.getTextOfLatestToast());
+        assertEquals("校验失败不应弹出登录/进入解析", 0, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void manualPasteValidShareTextUsesSameValidationAndPassesToLoginGate() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ShadowToast.reset();
+        ShadowDialog.reset();
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+        String share = "复制打开抖音 https://v.douyin.com/sEr2uLcMDe0/ 看看作品";
+        clipboard.setPrimaryClip(ClipData.newPlainText("share", share));
+        Prefs.setCookie(activity, "");
+
+        activity.findViewById(R.id.btn_paste).performClick();
+        idle();
+        TextView input = activity.findViewById(R.id.input_text);
+        assertEquals("合法分享文本应写入输入框", share, input.getText().toString());
+
+        activity.findViewById(R.id.btn_parse).performClick();
+        idle();
+        assertEquals("合法链接应通过校验到达登录检查", 1, ShadowDialog.getShownDialogs().size());
+    }
+
+    @Test
+    public void autoClipboardRejectsInvalidAndAcceptsNewValidLink() {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        Prefs.setAutoClipboard(activity, true);
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
+                android.content.Context.CLIPBOARD_SERVICE);
+
+        clipboard.setPrimaryClip(ClipData.newPlainText("share", "https://example.com/?url=douyin.com"));
+        fragment.detectClipboard();
+        idle();
+        TextView input = activity.findViewById(R.id.input_text);
+        assertEquals("非法剪贴板不应自动填入", "", input.getText().toString());
+        assertEquals("非法剪贴板不应显示抖音链接提示", View.GONE,
+                activity.findViewById(R.id.clipboard_hint).getVisibility());
+
+        clipboard.setPrimaryClip(ClipData.newPlainText("share", "https://v.douyin.com/sEr2uLcMDe0/"));
+        fragment.detectClipboard();
+        idle();
+        assertEquals("新的合法剪贴板链接应自动填入",
+                "https://v.douyin.com/sEr2uLcMDe0/", input.getText().toString());
+    }
+
+    @Test
+    public void parseSuccessClearsInputWithoutHidingResult() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ParseFragment fragment = (ParseFragment) activity.getSupportFragmentManager()
+                .findFragmentByTag("parse");
+        assertNotNull(fragment);
+        fragment.fillLink("https://v.douyin.com/sEr2uLcMDe0/");
+
+        bind(fragment, DouyinParser.parse(new JSONObject(videoJson())));
+        idle();
+
+        TextView input = activity.findViewById(R.id.input_text);
+        assertEquals("解析成功后输入框不应残留链接", "", input.getText().toString());
+        assertEquals("解析结果卡片应保持显示", View.VISIBLE,
+                activity.findViewById(R.id.result_card).getVisibility());
+        assertEquals("结果内容应正常渲染", "测试作者",
+                ((TextView) activity.findViewById(R.id.author)).getText().toString());
+    }
+
+    @Test
     public void parseInputIsSingleLineAndShowsLinkStart() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
@@ -504,6 +621,24 @@ public class UiSmokeTest {
 
     private static void idle() {
         Shadows.shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static boolean containsText(View view, String expected) {
+        if (view instanceof TextView) {
+            CharSequence text = ((TextView) view).getText();
+            if (text != null && text.toString().contains(expected)) {
+                return true;
+            }
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsText(group.getChildAt(i), expected)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static String captionJson() {

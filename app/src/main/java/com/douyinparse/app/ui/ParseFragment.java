@@ -331,10 +331,12 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             return;
         }
         String text = b.inputText.getText() == null ? "" : b.inputText.getText().toString().trim();
-        if (text.isEmpty()) {
-            toast(getString(R.string.parse_empty));
+        DouyinLinks.ValidationResult validation = DouyinLinks.validate(text);
+        if (!validation.isValid()) {
+            toast(getString(validation.messageRes()));
             return;
         }
+        String parseUrl = validation.normalizedUrl;
         String cookie = Prefs.getCookie(requireContext());
         if (cookie == null || cookie.trim().isEmpty()) {
             showLoginRequired();
@@ -348,7 +350,7 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
 
         io.execute(() -> {
             try {
-                String awemeId = App.api().resolveAwemeId(text);
+                String awemeId = App.api().resolveAwemeId(parseUrl);
                 if (awemeId == null) {
                     finishError("无法识别链接中的作品 ID，请确认是抖音分享链接");
                     return;
@@ -358,7 +360,7 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
                         b.statusText.setText(R.string.requesting_detail);
                     }
                 });
-                Aweme aweme = App.api().getAwemeDetail(awemeId, text);
+                Aweme aweme = App.api().getAwemeDetail(awemeId, parseUrl);
                 if (aweme == null) {
                     String diagnostic = App.api().lastDiagnostic;
                     finishError(diagnostic == null || diagnostic.isEmpty() ? "未获取到作品信息" : diagnostic);
@@ -368,6 +370,7 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
                     if (b == null) {
                         return;
                     }
+                    handledClipboardLink = parseUrl;
                     hideLoading();
                     bind(aweme);
                 });
@@ -433,7 +436,6 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             albumAdapter.submit(aweme.album.displayUrls());
             b.btnDownload.setText(getString(R.string.download_album_count, aweme.album.count()));
             b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
-            b.saveHint.setText(getString(R.string.save_hint_album, aweme.album.count()));
         } else {
             b.coverFrame.setVisibility(View.VISIBLE);
             String duration = aweme.durationText();
@@ -447,10 +449,21 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             buildQualityChips(aweme.qualities);
             b.btnDownload.setText(R.string.download);
             b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
-            b.saveHint.setText(R.string.save_hint);
         }
         b.resultCard.setVisibility(View.VISIBLE);
         saveHistory(aweme);
+        clearInputAfterParseSuccess();
+    }
+
+    /** 解析成功后清空输入框，避免旧链接残留在解析页；结果卡片与历史记录保持不变。 */
+    private void clearInputAfterParseSuccess() {
+        pendingLink = null;
+        clipboardLink = null;
+        if (b == null) {
+            return;
+        }
+        b.inputText.setText("");
+        b.clipboardHint.setVisibility(View.GONE);
     }
 
     private void loadAuthorAvatar(String avatarUrl) {
@@ -619,7 +632,6 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             b.albumTitle.setText(getString(current.album.live ? R.string.album_live : R.string.album_title,
                     current.album.count()));
             b.btnDownload.setText(getString(R.string.download_album_count, current.album.count()));
-            b.saveHint.setText(getString(R.string.save_hint_album, current.album.count()));
         }
     }
 
@@ -636,7 +648,6 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         b.btnCopy.setText(R.string.album_select_all);
         b.btnCopy.setIcon(null);
         b.btnDownload.setText(getString(R.string.album_download_selected, selected.size()));
-        b.saveHint.setText(R.string.album_select_hint);
     }
 
     // ---- 下载 ----
@@ -936,20 +947,22 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         ClipboardManager manager = getClipboardManager();
         if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
                 || manager.getPrimaryClip().getItemCount() == 0) {
-            toast(getString(R.string.cookie_empty));
+            toast(getString(R.string.parse_link_empty));
             return;
         }
         CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
-        if (text == null || text.length() == 0) {
-            toast(getString(R.string.cookie_empty));
+        String raw = text == null ? "" : text.toString();
+        DouyinLinks.ValidationResult validation = DouyinLinks.validate(raw);
+        if (!validation.isValid()) {
+            toast(getString(validation.messageRes()));
             return;
         }
         if (b != null) {
-            b.inputText.setText(text.toString());
+            b.inputText.setText(raw);
             b.inputText.setSelection(0);
             b.inputText.scrollTo(0, 0);
             clipboardLink = null;
-            handledClipboardLink = DouyinLinks.extract(text);
+            handledClipboardLink = validation.normalizedUrl;
             b.clipboardHint.setVisibility(View.GONE);
         }
     }
@@ -1036,7 +1049,8 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         if (raw.equals(cachedClipRawText)) {
             return cachedClipLink;
         }
-        String link = DouyinLinks.extract(raw);
+        DouyinLinks.ValidationResult validation = DouyinLinks.validate(raw);
+        String link = validation.isValid() ? validation.normalizedUrl : null;
         cachedClipRawText = raw;
         cachedClipLink = link;
         return link;

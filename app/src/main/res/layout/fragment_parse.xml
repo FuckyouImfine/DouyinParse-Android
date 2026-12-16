@@ -550,30 +550,6 @@
                     app:iconSize="17dp"
                     app:icon="@drawable/ic_copy" />
             </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:contentDescription="@string/settings_storage_title"
-                    android:src="@drawable/ic_image"
-                    app:tint="@color/ink_3" />
-
-                <TextView
-                    android:id="@+id/save_hint"
-                    style="@style/TextAppearance.App.Caption"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:text="@string/save_hint" />
-            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

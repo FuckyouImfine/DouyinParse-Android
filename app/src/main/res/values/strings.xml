@@ -24,6 +24,10 @@
     <string name="resolving_link">正在识别链接…</string>
     <string name="requesting_detail">正在请求作品信息…</string>
     <string name="parse_empty">请输入抖音分享链接</string>
+    <string name="parse_link_empty">请先粘贴抖音分享链接</string>
+    <string name="parse_link_invalid_format">分享链接格式不正确</string>
+    <string name="parse_link_non_douyin">请输入抖音分享链接</string>
+    <string name="parse_link_mixed">请检查输入内容，仅支持抖音分享链接</string>
     <string name="parse_failed">解析失败：%1$s</string>
     <string name="network_error">网络异常：%1$s</string>
     <string name="unknown_error">未知错误，请重试</string>
@@ -34,8 +38,6 @@
     <string name="album_live">Live 图集 · %1$d 个</string>
     <string name="quality">清晰度</string>
     <string name="quality_hd">高清</string>
-    <string name="save_hint">保存到 Movies/猫の梦 · 可在系统相册查看</string>
-    <string name="save_hint_album">%1$d 张保存到 Pictures/猫の梦 · Live 图按视频保存</string>
     <string name="download_progress">正在下载 %1$d/%2$d · %3$d%%</string>
     <string name="download_prepare">准备下载…</string>
     <string name="download_done">已保存到相册</string>
