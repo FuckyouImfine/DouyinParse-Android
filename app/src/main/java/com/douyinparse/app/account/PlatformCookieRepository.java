@@ -168,6 +168,11 @@ public final class PlatformCookieRepository {
                     firstPart = false;
                     continue;
                 }
+                if (isPlatformDomainToken(platform, item)) {
+                    // 复制 Cookie 时混入的独立域名片段（如 douyin.com）不属于 Cookie 字段。
+                    firstPart = false;
+                    continue;
+                }
                 if (firstPart && isBarePrimaryCandidate(platform, item)) {
                     String primary = platform == PlatformType.XHS ? "web_session" : "sessionid";
                     out.pairs.put(primary, item);
@@ -205,6 +210,20 @@ public final class PlatformCookieRepository {
             out.canonical = canonical.toString();
         }
         return out;
+    }
+
+    private static boolean isPlatformDomainToken(PlatformType platform, String item) {
+        String value = item.toLowerCase(Locale.ROOT);
+        if (value.startsWith(".")) {
+            value = value.substring(1);
+        }
+        if (platform == PlatformType.DOUYIN) {
+            return value.equals("douyin.com") || value.endsWith(".douyin.com");
+        }
+        if (platform == PlatformType.XHS) {
+            return value.equals("xiaohongshu.com") || value.endsWith(".xiaohongshu.com");
+        }
+        return false;
     }
 
     private static boolean isBarePrimaryCandidate(PlatformType platform, String item) {

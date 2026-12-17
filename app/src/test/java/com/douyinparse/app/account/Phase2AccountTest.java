@@ -246,6 +246,26 @@ public class Phase2AccountTest {
     }
 
     @Test
+    public void cookieInputIgnoresStrayPlatformDomainToken() {
+        CookieInputValidation douyin = repository.validateInput(PlatformType.DOUYIN,
+                "sessionid=douyin-session-1234567890; douyin.com; ttwid=ttwid-1234567890");
+        assertTrue("混入的本平台域名片段应被忽略: " + douyin.errorMessage, douyin.valid);
+        assertEquals(2, douyin.pairCount);
+        assertFalse(douyin.maskedPreview.contains("douyin.com"));
+
+        CookieInputValidation xhs = repository.validateInput(PlatformType.XHS,
+                "web_session=xhs-session-1234567890; .xiaohongshu.com; a1=xhs-a1");
+        assertTrue("混入的小红书域名片段应被忽略: " + xhs.errorMessage, xhs.valid);
+        assertEquals(2, xhs.pairCount);
+        assertFalse(xhs.maskedPreview.contains("xiaohongshu.com"));
+
+        CookieInputValidation crossPlatform = repository.validateInput(PlatformType.DOUYIN,
+                "sessionid=douyin-session-1234567890; xiaohongshu.com");
+        assertFalse("其他平台域名仍应判为非法裸片段", crossPlatform.valid);
+        assertTrue(crossPlatform.errorMessage.contains("name=value"));
+    }
+
+    @Test
     public void platformCookiesAreStoredValidatedAndClearedIndependently() {
         String douyinRaw = "sessionid=douyin-session-1234567890; ttwid=ttwid-1234567890";
         String xhsRaw = "web_session=xhs-session-1234567890; a1=xhs-a1-1234567890";
