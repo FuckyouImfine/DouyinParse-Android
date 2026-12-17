@@ -25,7 +25,7 @@ import org.robolectric.annotation.Config;
 public class UnifiedPlatformUiTest {
 
     @Test
-    public void singleInputAcceptsXhsAndShowsExplicitNotIntegratedMessage() {
+    public void singleInputAcceptsXhsAndShowsCookieMissingWithoutFakeResult() throws Exception {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
@@ -40,12 +40,16 @@ public class UnifiedPlatformUiTest {
                 input.getText().toString().contains("xiaohongshu.com"));
 
         activity.findViewById(R.id.btn_parse).performClick();
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
-        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        TextView error = activity.findViewById(R.id.error_text);
+        long deadline = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < deadline
+                && !error.getText().toString().contains("小红书 Cookie 未配置")) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            Thread.sleep(20);
+        }
 
-        assertEquals("未接入时必须显示明确提示",
-                "小红书解析模块尚未完成合法来源接入，请稍后使用。",
-                ((TextView) activity.findViewById(R.id.error_text)).getText().toString());
+        assertTrue("小红书 Cookie 缺失时必须明确提示，不得伪造解析结果",
+                error.getText().toString().contains("小红书 Cookie 未配置"));
         assertEquals("不得展示伪造解析结果卡片", View.GONE,
                 activity.findViewById(R.id.result_card).getVisibility());
         assertEquals("错误卡片应可见", View.VISIBLE,

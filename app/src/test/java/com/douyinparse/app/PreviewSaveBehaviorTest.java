@@ -46,8 +46,8 @@ public class PreviewSaveBehaviorTest {
         DownloadCenter center = DownloadCenter.get(activity);
         restoreCenterIdle(center);
 
-        bind(parse, DouyinParser.parse(new JSONObject(albumJson("http://127.0.0.1:1/a.jpg",
-                "http://127.0.0.1:1/b.jpg", "http://127.0.0.1:1/c.jpg"))));
+        bind(parse, DouyinParser.parse(new JSONObject(albumJson("https://v3-web.douyinvod.com/a.jpg",
+                "https://v3-web.douyinvod.com/b.jpg", "https://v3-web.douyinvod.com/c.jpg"))));
         idle();
         openPreview(parse, 0);
         FragmentManager childFm = parse.getChildFragmentManager();
@@ -71,7 +71,7 @@ public class PreviewSaveBehaviorTest {
         assertEquals("保存成功应提示已加入下载任务", "已加入下载任务", ShadowToast.getTextOfLatestToast());
         DownloadCenter.State state = center.snapshot();
         assertEquals("普通图应创建一个图片任务", 1, state.tasks.size());
-        assertEquals("http://127.0.0.1:1/a.jpg", state.tasks.get(0).url);
+        assertEquals("https://v3-web.douyinvod.com/a.jpg", state.tasks.get(0).url);
         assertEquals(DownloadCenter.Kind.IMAGE, state.tasks.get(0).kind);
 
         root.findViewById(R.id.preview_save).performClick();
@@ -86,7 +86,7 @@ public class PreviewSaveBehaviorTest {
         root.findViewById(R.id.preview_save).performClick();
         idle();
         assertEquals("切换图片后应可继续保存下一张",
-                "http://127.0.0.1:1/b.jpg", center.snapshot().tasks.get(0).url);
+                "https://v3-web.douyinvod.com/b.jpg", center.snapshot().tasks.get(0).url);
         assertTrue("连续保存时预览页仍保持显示",
                 preview.getDialog() != null && preview.getDialog().isShowing());
         assertEquals("连续保存仍不得弹出下载弹层", previewDialog, ShadowDialog.getLatestDialog());
@@ -98,20 +98,20 @@ public class PreviewSaveBehaviorTest {
         DownloadCenter.State busy = new DownloadCenter.State();
         busy.running = true;
         busy.tasks.add(new DownloadCenter.TaskState(new DownloadCenter.Task(
-                "http://127.0.0.1:1/busy.jpg", "busy", DownloadCenter.Kind.IMAGE)));
+                "https://v3-web.douyinvod.com/busy.jpg", "busy", DownloadCenter.Kind.IMAGE)));
         stateField.set(center, busy);
         updatePage.invoke(preview, 2);
         idle();
         root.findViewById(R.id.preview_save).performClick();
         idle();
-        assertEquals("下载中心忙时应先进入预览侧队列", "http://127.0.0.1:1/busy.jpg",
+        assertEquals("下载中心忙时应先进入预览侧队列", "https://v3-web.douyinvod.com/busy.jpg",
                 center.snapshot().tasks.get(0).url);
         Method publish = DownloadCenter.class.getDeclaredMethod("publish", DownloadCenter.State.class);
         publish.setAccessible(true);
         publish.invoke(center, new DownloadCenter.State());
         idle();
         idle();
-        assertEquals("上一批结束后应自动提交排队图片", "http://127.0.0.1:1/c.jpg",
+        assertEquals("上一批结束后应自动提交排队图片", "https://v3-web.douyinvod.com/c.jpg",
                 center.snapshot().tasks.get(0).url);
         assertTrue("排队提交后预览页仍保持显示",
                 preview.getDialog() != null && preview.getDialog().isShowing());
@@ -140,10 +140,10 @@ public class PreviewSaveBehaviorTest {
         state = center.snapshot();
         assertEquals("Live 图应联合提交图片与视频两个任务", 2, state.tasks.size());
         assertEquals("第一项应为 Live 封面图片",
-                "http://127.0.0.1:1/cover.jpg", state.tasks.get(0).url);
+                "https://v3-web.douyinvod.com/cover.jpg", state.tasks.get(0).url);
         assertEquals(DownloadCenter.Kind.IMAGE, state.tasks.get(0).kind);
         assertEquals("第二项应为 Live 视频",
-                "http://127.0.0.1:1/live.mp4", state.tasks.get(1).url);
+                "https://v3-web.douyinvod.com/live.mp4", state.tasks.get(1).url);
         assertEquals(DownloadCenter.Kind.VIDEO, state.tasks.get(1).kind);
         assertTrue("Live 保存后预览页仍保持显示",
                 preview.getDialog() != null && preview.getDialog().isShowing());
@@ -158,8 +158,8 @@ public class PreviewSaveBehaviorTest {
         idle();
         ParseFragment parse = (ParseFragment) activity.getSupportFragmentManager().findFragmentByTag("parse");
         assertNotNull(parse);
-        bind(parse, DouyinParser.parse(new JSONObject(albumJson("http://127.0.0.1:1/a.jpg",
-                "http://127.0.0.1:1/b.jpg"))));
+        bind(parse, DouyinParser.parse(new JSONObject(albumJson("https://v3-web.douyinvod.com/a.jpg",
+                "https://v3-web.douyinvod.com/b.jpg"))));
         idle();
         openPreview(parse, 0);
         FragmentManager childFm = parse.getChildFragmentManager();
@@ -221,7 +221,7 @@ public class PreviewSaveBehaviorTest {
         Field liveUrlField = ImagePreviewDialogFragment.class.getDeclaredField("currentLiveVideoUrl");
         liveUrlField.setAccessible(true);
         assertEquals("Live 预览应关联实况视频地址",
-                "http://127.0.0.1:1/live.mp4", liveUrlField.get(preview));
+                "https://v3-web.douyinvod.com/live.mp4", liveUrlField.get(preview));
 
         TextView hint = root.findViewById(R.id.preview_gesture_hint);
         assertEquals("预览加载完成显示实况提示", View.VISIBLE, hint.getVisibility());
@@ -308,9 +308,9 @@ public class PreviewSaveBehaviorTest {
                 + "\"desc\":\"Live 预览保存测试\","
                 + "\"author\":{\"nickname\":\"测试作者\"},"
                 + "\"images\":[{"
-                + "  \"url_list\":[\"http://127.0.0.1:1/cover.jpg\"],"
+                + "  \"url_list\":[\"https://v3-web.douyinvod.com/cover.jpg\"],"
                 + "  \"live_photo_type\":1,"
-                + "  \"video\":{\"play_addr\":{\"url_list\":[\"http://127.0.0.1:1/live.mp4\"]}}"
+                + "  \"video\":{\"play_addr\":{\"url_list\":[\"https://v3-web.douyinvod.com/live.mp4\"]}}"
                 + "}]}";
     }
 }
