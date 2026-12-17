@@ -16,9 +16,12 @@ import com.douyinparse.app.util.Prefs;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -55,6 +58,15 @@ public final class PlatformCookieRepository {
 
     private static final int MAX_COOKIE_LENGTH = 16384;
     private static final Pattern NAME_PATTERN = Pattern.compile("[!#$%&'*+.^_`|~0-9A-Za-z-]+");
+    /** 单段裸凭据值（如用户只复制了 sessionid 值）：只匹配不含空白/分隔符的长 token。 */
+    private static final Pattern BARE_PRIMARY_VALUE_PATTERN =
+            Pattern.compile("[A-Za-z0-9._~+/%=:-]{32,}");
+    /** Set-Cookie 常见属性；遇到时忽略，不当作 Cookie 字段保存。 */
+    private static final Set<String> COOKIE_ATTRIBUTE_NAMES = new HashSet<>(Arrays.asList(
+            "path", "domain", "expires", "max-age", "samesite", "priority",
+            "partitioned", "version", "comment", "discard"));
+    private static final Set<String> COOKIE_ATTRIBUTE_FLAGS = new HashSet<>(Arrays.asList(
+            "httponly", "secure", "partitioned"));
 
     private final Context context;
     private final Map<PlatformType, PlatformCookieProvider> providers = new LinkedHashMap<>();
@@ -111,8 +123,39 @@ public final class PlatformCookieRepository {
                 return CookieInputValidation.error("Cookie 格式不正确：包含非法控制字符");
             }
         }
-        Map<String, String> pairs = new LinkedHashMap<>();
+        ParsedCookie parsed = parseCookiePairs(platform, normalized);
+        if (parsed.errorMessage != null) {
+            return CookieInputValidation.error(parsed.errorMessage);
+        }
+        if (parsed.pairs.isEmpty()) {
+            return CookieInputValidation.error("请粘贴 Cookie 字符串");
+        }
+        if (platform == PlatformType.DOUYIN) {
+            if (safeTrim(parsed.pairs.get("sessionid")).isEmpty()
+                    && safeTrim(parsed.pairs.get("sessionid_ss")).isEmpty()) {
+                return CookieInputValidation.error("Cookie 缺少 sessionid 或 sessionid_ss 字段");
+            }
+        } else if (platform == PlatformType.XHS) {
+            if (safeTrim(parsed.pairs.get("web_session")).isEmpty()) {
+                return CookieInputValidation.error("Cookie 缺少 web_session 字段");
+            }
+        } else {
+            return CookieInputValidation.error("不支持的平台");
+        }
+        return CookieInputValidation.ok(CookieMask.preview(parsed.canonical), parsed.pairs.size());
+    }
+
+    /**
+     * 解析 Cookie 片段：
+     * - 支持单个/多个 Set-Cookie 属性（Path/Domain/Expires/HttpOnly/Secure 等自动忽略，不写入 Cookie）；
+     * - 修复用户只复制了主凭据值的情况：首段为长 token 且缺少 = 时，按平台补全为
+     *   sessionid（抖音）或 web_session（小红书）；其他缺少 name 的片段仍判格式错误；
+     * - 同名 Cookie 以最后一次出现的值为准，输出规范化 name=value 字符串。
+     */
+    private static ParsedCookie parseCookiePairs(PlatformType platform, String normalized) {
+        ParsedCookie out = new ParsedCookie();
         String[] parts = normalized.split(";");
+        boolean firstPart = true;
         for (String part : parts) {
             String item = part == null ? "" : part.trim();
             if (item.isEmpty()) {
@@ -120,31 +163,62 @@ public final class PlatformCookieRepository {
             }
             int eq = item.indexOf('=');
             if (eq <= 0) {
-                return CookieInputValidation.error("Cookie 格式不正确：每项应为 name=value");
+                String lower = item.toLowerCase(Locale.ROOT);
+                if (COOKIE_ATTRIBUTE_FLAGS.contains(lower)) {
+                    firstPart = false;
+                    continue;
+                }
+                if (firstPart && isBarePrimaryCandidate(platform, item)) {
+                    String primary = platform == PlatformType.XHS ? "web_session" : "sessionid";
+                    out.pairs.put(primary, item);
+                    firstPart = false;
+                    continue;
+                }
+                out.errorMessage = "Cookie 格式不正确：每项应为 name=value";
+                return out;
             }
+            firstPart = false;
             String name = item.substring(0, eq).trim();
             String value = item.substring(eq + 1).trim();
+            if (name.isEmpty()) {
+                out.errorMessage = "Cookie 格式不正确：每项应为 name=value";
+                return out;
+            }
+            if (COOKIE_ATTRIBUTE_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+                // 来自 Set-Cookie 头的 Path/Domain/Expires/Max-Age/SameSite 等属性，不属于请求 Cookie。
+                continue;
+            }
             if (!NAME_PATTERN.matcher(name).matches()) {
-                return CookieInputValidation.error("Cookie 格式不正确：字段名 \"" + name + "\" 非法");
+                out.errorMessage = "Cookie 格式不正确：字段名 \"" + name + "\" 非法";
+                return out;
             }
-            pairs.put(name, value);
+            out.pairs.put(name, value);
         }
-        if (pairs.isEmpty()) {
-            return CookieInputValidation.error("请粘贴 Cookie 字符串");
-        }
-        if (platform == PlatformType.DOUYIN) {
-            if (safeTrim(pairs.get("sessionid")).isEmpty()
-                    && safeTrim(pairs.get("sessionid_ss")).isEmpty()) {
-                return CookieInputValidation.error("Cookie 缺少 sessionid 或 sessionid_ss 字段");
+        if (!out.pairs.isEmpty()) {
+            StringBuilder canonical = new StringBuilder();
+            for (Map.Entry<String, String> entry : out.pairs.entrySet()) {
+                if (canonical.length() > 0) {
+                    canonical.append("; ");
+                }
+                canonical.append(entry.getKey()).append('=').append(entry.getValue());
             }
-        } else if (platform == PlatformType.XHS) {
-            if (safeTrim(pairs.get("web_session")).isEmpty()) {
-                return CookieInputValidation.error("Cookie 缺少 web_session 字段");
-            }
-        } else {
-            return CookieInputValidation.error("不支持的平台");
+            out.canonical = canonical.toString();
         }
-        return CookieInputValidation.ok(CookieMask.preview(normalized), pairs.size());
+        return out;
+    }
+
+    private static boolean isBarePrimaryCandidate(PlatformType platform, String item) {
+        if (platform != PlatformType.DOUYIN && platform != PlatformType.XHS) {
+            return false;
+        }
+        // 首段脏值若包含空白或引号（如 "sessionid"、Cookie: 等）仍判格式错误。
+        return BARE_PRIMARY_VALUE_PATTERN.matcher(item).matches();
+    }
+
+    private static final class ParsedCookie {
+        final Map<String, String> pairs = new LinkedHashMap<>();
+        String canonical = "";
+        String errorMessage;
     }
 
     /** 校验并保存当前平台 Cookie；仅写入当前平台的 Provider，不触碰另一平台。 */
@@ -157,7 +231,7 @@ public final class PlatformCookieRepository {
         if (!validation.valid) {
             return SaveResult.failure(validation.errorMessage, snapshot(platform));
         }
-        String normalized = normalizeCookie(raw);
+        String normalized = parseCookiePairs(platform, normalizeCookie(raw)).canonical;
         String before = safeTrim(provider.getCookie(context));
         provider.saveCookie(context, normalized);
         CookieMetadataStore.Metadata meta = new CookieMetadataStore.Metadata();
@@ -258,7 +332,7 @@ public final class PlatformCookieRepository {
     }
 
     public static String normalizeCookie(String raw) {
-        String cookie = raw == null ? "" : raw.trim();
+        String cookie = raw == null ? "" : raw.replace("\uFEFF", "").trim();
         if (cookie.regionMatches(true, 0, "Cookie:", 0, 7)) {
             cookie = cookie.substring(7).trim();
         }

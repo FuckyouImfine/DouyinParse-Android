@@ -204,6 +204,48 @@ public class Phase2AccountTest {
     }
 
     @Test
+    public void cookieInputAcceptsBarePrimaryValueAndSetCookieAttributes() {
+        // 真机问题：用户只复制了 sessionid 值（缺少 sessionid= 字段名），后面跟着 bdtg_rcpt。
+        String bare = "iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3%3D; "
+                + "bdtg_rcpt=ixtltf.mxoJu4br4ir7.mxoJu4br.cs.-";
+        CookieInputValidation bareValidation = repository.validateInput(PlatformType.DOUYIN, bare);
+        assertTrue("裸 sessionid 值应自动补全字段名: " + bareValidation.errorMessage,
+                bareValidation.valid);
+        assertEquals(2, bareValidation.pairCount);
+        assertTrue(bareValidation.maskedPreview.startsWith("sessionid="));
+        assertFalse(bareValidation.maskedPreview.contains("iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3"));
+
+        assertTrue(repository.saveCookie(PlatformType.DOUYIN, bare).success);
+        String saved = repository.getCookieForValidation(PlatformType.DOUYIN);
+        assertTrue(saved.startsWith("sessionid=iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3%3D"));
+        assertTrue(saved.endsWith("; bdtg_rcpt=ixtltf.mxoJu4br4ir7.mxoJu4br.cs.-"));
+        assertEquals(CookieStatus.UNVERIFIED, repository.snapshot(PlatformType.DOUYIN).status);
+
+        // Set-Cookie 属性（Path/Domain/Expires/Max-Age/HttpOnly/Secure/SameSite）不应被当成 Cookie 保存。
+        String withAttributes = "sessionid=douyin-session-1234567890; Path=/; "
+                + "Domain=.douyin.com; Expires=Wed, 21 Oct 2026 07:28:00 GMT; "
+                + "Max-Age=3600; HttpOnly; Secure; SameSite=None; ttwid=ttwid-1234567890";
+        CookieInputValidation attrs = repository.validateInput(PlatformType.DOUYIN, withAttributes);
+        assertTrue("Set-Cookie 属性应被忽略: " + attrs.errorMessage, attrs.valid);
+        assertEquals(2, attrs.pairCount);
+        assertFalse(attrs.maskedPreview.contains("Path="));
+        assertFalse(attrs.maskedPreview.contains("Domain="));
+        assertFalse(attrs.maskedPreview.contains("HttpOnly"));
+
+        // 平台对应的裸凭据值：小红书首段裸值补全为 web_session。
+        CookieInputValidation xhsBare = repository.validateInput(PlatformType.XHS,
+                "abcdefghijklmnopqrstuvwxyz0123456789; a1=xhs-a1");
+        assertTrue(xhsBare.valid);
+        assertTrue(xhsBare.maskedPreview.startsWith("web_session="));
+
+        // 已有合法字段时，未知的裸片段仍然必须报格式错误，不能静默吞掉。
+        CookieInputValidation garbage = repository.validateInput(PlatformType.DOUYIN,
+                "sessionid=1234567890; garbage-token");
+        assertFalse(garbage.valid);
+        assertTrue(garbage.errorMessage.contains("name=value"));
+    }
+
+    @Test
     public void platformCookiesAreStoredValidatedAndClearedIndependently() {
         String douyinRaw = "sessionid=douyin-session-1234567890; ttwid=ttwid-1234567890";
         String xhsRaw = "web_session=xhs-session-1234567890; a1=xhs-a1-1234567890";
