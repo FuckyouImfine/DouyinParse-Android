@@ -22,6 +22,10 @@ public class App extends Application {
         return instance.api;
     }
 
+    public static boolean instanceAvailable() {
+        return instance != null;
+    }
+
     public static UnifiedParser parser() {
         return instance.unifiedParser;
     }

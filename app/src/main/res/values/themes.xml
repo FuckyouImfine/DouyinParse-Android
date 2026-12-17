@@ -234,4 +234,57 @@
         <item name="cornerSizeTopLeft">28dp</item>
         <item name="cornerSizeTopRight">28dp</item>
     </style>
+
+    <!-- Liquid Glass 登录 / 设置 / Cookie 管理组件 -->
+    <style name="Widget.App.LiquidPanel" parent="">
+        <item name="android:background">@drawable/bg_liquid_panel</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:outlineProvider">background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="Widget.App.LiquidHero" parent="">
+        <item name="android:background">@drawable/bg_liquid_hero</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:outlineProvider">background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="Widget.App.Button.GlassOutlined" parent="Widget.App.Button.Outlined">
+        <item name="backgroundTint">@color/glass_panel_top</item>
+        <item name="strokeColor">@color/glass_stroke_strong</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:minHeight">46dp</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Widget.App.Button.DangerOutlined" parent="Widget.App.Button.Outlined">
+        <item name="backgroundTint">@color/glass_panel_top</item>
+        <item name="strokeColor">#66D70015</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:minHeight">46dp</item>
+        <item name="android:textColor">@color/danger</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Widget.App.Button.LiquidPrimary" parent="Widget.App.Button">
+        <item name="android:minHeight">48dp</item>
+        <item name="cornerRadius">18dp</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="TextAppearance.App.HeroTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:lineHeight">30sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <style name="TextAppearance.App.MetaLabel" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:textColor">@color/ink_3</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:lineHeight">15sp</item>
+        <item name="android:letterSpacing">0.02</item>
+    </style>
 </resources>

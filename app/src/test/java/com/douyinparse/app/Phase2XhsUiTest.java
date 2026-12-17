@@ -8,12 +8,15 @@ import static org.junit.Assert.assertTrue;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Looper;
 import android.view.View;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.core.cookie.DouyinCookieProvider;
 import com.douyinparse.app.core.cookie.XhsCookieProvider;
 import com.douyinparse.app.core.model.UnifiedMediaItem;
@@ -22,6 +25,7 @@ import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.download.DownloadNamingPolicy;
 import com.douyinparse.app.history.HistoryRecord;
 import com.douyinparse.app.history.HistoryStore;
+import com.douyinparse.app.ui.CookieCenterActivity;
 import com.douyinparse.app.ui.ParseFragment;
 import com.douyinparse.app.ui.SettingsFragment;
 import com.douyinparse.app.util.DownloadCenter;
@@ -34,6 +38,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -166,43 +171,100 @@ public class Phase2XhsUiTest {
     public void settingsXhsCookieIsIsolatedFromDouyinCookie() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
+        activity.findViewById(R.id.nav_settings).performClick();
+        idle();
         SettingsFragment settings = (SettingsFragment) activity.getSupportFragmentManager()
                 .findFragmentByTag("settings");
         assertNotNull(settings);
-        settings.setCookieValidatorForTest(cookie -> null);
 
         DouyinCookieProvider douyin = new DouyinCookieProvider();
         XhsCookieProvider xhs = new XhsCookieProvider();
+        AccountServices.get(activity).cookieRepository().clearCookie(PlatformType.XHS);
         douyin.saveCookie(activity, "sessionid=douyin-keep");
-        xhs.clearCookie(activity);
 
-        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
-                Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("xhs", "web_session=xhs-secret; a1=xhs-a1"));
-        settings.setCookieValidatorForTest(cookie -> null);
-        activity.findViewById(R.id.btn_xhs_cookie_paste).performClick();
+        Intent intent = new Intent(activity, CookieCenterActivity.class);
+        intent.putExtra(CookieCenterActivity.EXTRA_PLATFORM, PlatformType.XHS.id);
+        CookieCenterActivity center = Robolectric.buildActivity(
+                CookieCenterActivity.class, intent).setup().get();
+        idle();
+        assertEquals("未配置", ((TextView) center.findViewById(R.id.cookie_platform_status))
+                .getText().toString());
+
+        center.findViewById(R.id.cookie_btn_import).performClick();
+        idle();
+        AlertDialog importDialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull(importDialog);
+        android.widget.EditText input = importDialog.findViewById(R.id.cookie_import_input);
+        input.setText("web_session=xhs-secret; a1=xhs-a1");
+        importDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle();
+        AlertDialog confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("导入保存前应弹出脱敏确认框", confirm);
+        assertFalse("确认框不能展示完整 Cookie", dialogAllText(confirm).contains("xhs-secret"));
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         idle();
 
         assertTrue(xhs.getCookie(activity).contains("web_session=xhs-secret"));
         assertEquals("保存小红书 Cookie 不得影响抖音登录态",
                 "sessionid=douyin-keep", douyin.getCookie(activity));
-        TextView status = activity.findViewById(R.id.xhs_cookie_status);
-        assertEquals("已配置", status.getText().toString());
-        TextView preview = activity.findViewById(R.id.xhs_cookie_preview);
+        TextView status = center.findViewById(R.id.cookie_platform_status);
+        assertEquals("已配置，未验证", status.getText().toString());
+        TextView preview = center.findViewById(R.id.cookie_value_preview);
         assertFalse("Cookie 预览必须脱敏", preview.getText().toString().contains("xhs-secret"));
 
-        activity.findViewById(R.id.btn_xhs_cookie_clear).performClick();
+        settings.onResume();
         idle();
+        assertEquals("设置页应展示小红书未验证状态", "已配置，未验证",
+                ((TextView) activity.findViewById(R.id.xhs_cookie_status)).getText().toString());
+        assertFalse("设置页摘要必须脱敏", ((TextView) activity.findViewById(R.id.xhs_cookie_preview))
+                .getText().toString().contains("xhs-secret"));
+
+        center.findViewById(R.id.cookie_btn_clear).performClick();
+        idle();
+        AlertDialog clearConfirm = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("清除前必须二次确认", clearConfirm);
+        clearConfirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        waitForText(center, R.id.cookie_platform_status, "未配置");
         assertEquals("", xhs.getCookie(activity));
         assertEquals("清除小红书 Cookie 不得误伤抖音登录态",
                 "sessionid=douyin-keep", douyin.getCookie(activity));
-        assertEquals("未配置", ((TextView) activity.findViewById(R.id.xhs_cookie_status))
-                .getText().toString());
 
         // 测试结束清理本地存储，避免影响其他测试
         douyin.clearCookie(activity);
         xhs.clearCookie(activity);
+        AccountServices.get(activity).cookieRepository().clearCookie(PlatformType.DOUYIN);
         HistoryStore.clear(activity);
+    }
+
+    private static void waitForText(android.app.Activity activity, int viewId, String expected) {
+        for (int i = 0; i < 80; i++) {
+            idle();
+            TextView view = activity.findViewById(viewId);
+            if (view != null && expected.contentEquals(view.getText())) {
+                return;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
+        TextView view = activity.findViewById(viewId);
+        assertEquals(expected, view == null ? "" : view.getText().toString());
+    }
+
+    private static String dialogAllText(AlertDialog dialog) {
+        StringBuilder out = new StringBuilder();
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) {
+            out.append(message.getText());
+        }
+        android.view.View title = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
+        if (title instanceof TextView) {
+            out.append(' ').append(((TextView) title).getText());
+        }
+        return out.toString();
     }
 
     private static UnifiedParseResult xhsImageResult(String... imageUrls) {

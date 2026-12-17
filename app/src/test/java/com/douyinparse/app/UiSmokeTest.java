@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Intent;
 import android.os.Looper;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -12,9 +13,14 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
+
+import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.core.Aweme;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.DouyinParser;
+import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.ui.CookieCenterActivity;
 import com.douyinparse.app.ui.LiquidGlassBottomNav;
 import com.douyinparse.app.ui.ParseFragment;
 import com.douyinparse.app.ui.SettingsFragment;
@@ -205,8 +211,7 @@ public class UiSmokeTest {
     public void settingsSavesCookieWithMaskedPreviewAndRealStatus() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
-        Prefs.setCookie(activity, "");
-        Prefs.clearProfile(activity);
+        AccountServices.get(activity).cookieRepository().clearCookie(PlatformType.DOUYIN);
         activity.findViewById(R.id.nav_settings).performClick();
         idle();
 
@@ -219,39 +224,50 @@ public class UiSmokeTest {
             profile.avatarUrl = "";
             return profile;
         });
-
-        String raw = "sessionid=super-secret-session-value; ttwid=1%7Cabcdefghijk";
-        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
-                android.content.Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("cookie", raw));
-        activity.findViewById(R.id.btn_cookie_paste).performClick();
-        idle();
-        assertEquals("粘贴后状态应为待保存", "待保存",
+        assertEquals("设置页初始应显示未配置", "未配置",
                 ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
 
-        String previewBeforeSave = ((TextView) activity.findViewById(R.id.cookie_preview))
-                .getText().toString();
-        assertTrue("预览应保留字段名", previewBeforeSave.contains("sessionid="));
-        assertTrue("预览应含脱敏标记", previewBeforeSave.contains("****"));
-        assertFalse("普通界面不能出现完整 Cookie", previewBeforeSave.contains(raw));
-
-        activity.findViewById(R.id.btn_cookie_save).performClick();
-        waitForStatus(activity, "正常");
+        CookieCenterActivity center = openCookieCenter(activity, PlatformType.DOUYIN);
+        String raw = "sessionid=super-secret-session-value; ttwid=1%7Cabcdefghijk";
+        startImport(center, raw);
+        // 保存前确认框只展示脱敏摘要，不出现完整 Cookie。
+        AlertDialog confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("保存前应展示确认框", confirm);
+        String confirmText = dialogText(confirm);
+        assertTrue("确认框应保留字段名", confirmText.contains("sessionid="));
+        assertTrue("确认框应脱敏", confirmText.contains("****"));
+        assertFalse("确认框不能出现完整 Cookie", confirmText.contains(raw));
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle();
 
         assertEquals("原始 Cookie 仍应完整保存", raw, Prefs.getCookie(activity));
-        String preview = ((TextView) activity.findViewById(R.id.cookie_preview))
+        assertEquals("保存后应显示已配置未验证", "已配置，未验证",
+                ((TextView) center.findViewById(R.id.cookie_platform_status)).getText().toString());
+        String preview = ((TextView) center.findViewById(R.id.cookie_value_preview))
                 .getText().toString();
-        assertFalse("保存后仍不能展示完整 Cookie", preview.contains("super-secret-session-value"));
-        assertEquals("账号卡应展示验证后的昵称", "测试用户",
-                ((TextView) activity.findViewById(R.id.account_name)).getText().toString());
-        assertEquals("账号副标题应说明已登录", "已登录抖音 · 可正常解析",
-                ((TextView) activity.findViewById(R.id.account_sub)).getText().toString());
+        assertFalse("保存后页面仍不能展示完整 Cookie", preview.contains("super-secret-session-value"));
+
+        center.findViewById(R.id.cookie_btn_validate).performClick();
+        waitForText(center, R.id.cookie_platform_status, "验证有效");
+        assertEquals("检测后账号卡应展示验证后的昵称", "测试用户",
+                AccountServices.get(activity).accountStatusRepository()
+                        .snapshot(PlatformType.DOUYIN).accountName);
+        assertEquals("验证有效后账号卡应给出可解析说明", "Cookie 验证有效，可正常解析",
+                AccountServices.get(activity).accountStatusRepository()
+                        .snapshot(PlatformType.DOUYIN).statusDetail);
+
+        settings.onResume();
+        idle();
+        assertEquals("设置页应同步显示有效状态", "验证有效",
+                ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
+        assertFalse("设置页摘要必须脱敏", ((TextView) activity.findViewById(R.id.cookie_preview))
+                .getText().toString().contains("super-secret-session-value"));
     }
 
-    private static void waitForStatus(MainActivity activity, String expected) {
-        for (int i = 0; i < 40; i++) {
+    private static void waitForText(android.app.Activity activity, int viewId, String expected) {
+        for (int i = 0; i < 80; i++) {
             idle();
-            TextView status = activity.findViewById(R.id.cookie_status);
+            TextView status = activity.findViewById(viewId);
             if (status != null && expected.contentEquals(status.getText())) {
                 return;
             }
@@ -262,8 +278,8 @@ public class UiSmokeTest {
                 return;
             }
         }
-        TextView status = activity.findViewById(R.id.cookie_status);
-        assertEquals("Cookie 状态未按预期更新", expected,
+        TextView status = activity.findViewById(viewId);
+        assertEquals("状态未按预期更新", expected,
                 status == null ? "" : status.getText().toString());
     }
 
@@ -271,8 +287,7 @@ public class UiSmokeTest {
     public void invalidCookieShowsInvalidInsteadOfConfigured() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
-        Prefs.setCookie(activity, "");
-        Prefs.clearProfile(activity);
+        AccountServices.get(activity).cookieRepository().clearCookie(PlatformType.DOUYIN);
         activity.findViewById(R.id.nav_settings).performClick();
         idle();
 
@@ -281,25 +296,28 @@ public class UiSmokeTest {
         assertNotNull(settings);
         settings.setCookieValidatorForTest(cookie -> null);
 
-        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
-                android.content.Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("cookie", "sessionid=expired-cookie"));
-        activity.findViewById(R.id.btn_cookie_paste).performClick();
-        activity.findViewById(R.id.btn_cookie_save).performClick();
-        waitForStatus(activity, "失效");
+        CookieCenterActivity center = openCookieCenter(activity, PlatformType.DOUYIN);
+        importAndConfirm(center, "sessionid=expired-cookie");
+        center.findViewById(R.id.cookie_btn_validate).performClick();
+        waitForText(center, R.id.cookie_platform_status, "验证失效");
 
-        assertEquals("失效 Cookie 不应显示已登录", "未登录",
-                ((TextView) activity.findViewById(R.id.account_name)).getText().toString());
-        assertEquals("状态应为失效", "失效",
+        assertEquals("失效 Cookie 不应显示已登录", "登录已失效",
+                AccountServices.get(activity).accountStatusRepository()
+                        .snapshot(PlatformType.DOUYIN).accountName);
+        settings.onResume();
+        idle();
+        assertEquals("设置页状态应为验证失效", "验证失效",
                 ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
+        assertTrue("设置页摘要应显示登录失效",
+                ((TextView) activity.findViewById(R.id.settings_login_summary))
+                        .getText().toString().contains("抖音 登录失效"));
     }
 
     @Test
     public void settingsUsesRecentValidationCacheWhenSwitchingTabs() {
         MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
         idle();
-        Prefs.setCookie(activity, "");
-        Prefs.clearProfile(activity);
+        AccountServices.get(activity).cookieRepository().clearCookie(PlatformType.DOUYIN);
         activity.findViewById(R.id.nav_settings).performClick();
         idle();
 
@@ -314,22 +332,62 @@ public class UiSmokeTest {
             return profile;
         });
 
-        ClipboardManager clipboard = (ClipboardManager) activity.getSystemService(
-                android.content.Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("cookie", "sessionid=fresh-cookie"));
-        activity.findViewById(R.id.btn_cookie_paste).performClick();
-        activity.findViewById(R.id.btn_cookie_save).performClick();
-        waitForStatus(activity, "正常");
-        assertEquals("保存时应验证一次", 1, calls[0]);
+        CookieCenterActivity center = openCookieCenter(activity, PlatformType.DOUYIN);
+        importAndConfirm(center, "sessionid=fresh-cookie");
+        center.findViewById(R.id.cookie_btn_validate).performClick();
+        waitForText(center, R.id.cookie_platform_status, "验证有效");
+        assertEquals("保存后手动检测应只调用一次网络", 1, calls[0]);
 
         settings.onHiddenChanged(true);
         settings.onHiddenChanged(false);
         settings.onResume();
         idle();
 
-        assertEquals("短时间内反复进入设置页不应重复请求校验", 1, calls[0]);
-        assertEquals("应直接展示缓存的正常状态", "正常",
+        assertEquals("切换 Tab 不应重复请求校验", 1, calls[0]);
+        assertEquals("应直接展示缓存的有效状态", "验证有效",
                 ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
+    }
+
+    private static CookieCenterActivity openCookieCenter(MainActivity host, PlatformType platform) {
+        Intent intent = new Intent(host, CookieCenterActivity.class);
+        intent.putExtra(CookieCenterActivity.EXTRA_PLATFORM, platform.id);
+        CookieCenterActivity center = Robolectric.buildActivity(CookieCenterActivity.class, intent)
+                .setup().get();
+        idle();
+        return center;
+    }
+
+    private static void startImport(CookieCenterActivity center, String raw) {
+        center.findViewById(R.id.cookie_btn_import).performClick();
+        idle();
+        AlertDialog importDialog = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("应弹出手动导入对话框", importDialog);
+        android.widget.EditText input = importDialog.findViewById(R.id.cookie_import_input);
+        assertNotNull(input);
+        input.setText(raw);
+        importDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle();
+    }
+
+    private static void importAndConfirm(CookieCenterActivity center, String raw) {
+        startImport(center, raw);
+        AlertDialog confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("应弹出保存确认框", confirm);
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle();
+    }
+
+    private static String dialogText(AlertDialog dialog) {
+        StringBuilder out = new StringBuilder();
+        TextView message = dialog.findViewById(android.R.id.message);
+        if (message != null) {
+            out.append(message.getText());
+        }
+        android.view.View title = dialog.findViewById(androidx.appcompat.R.id.alertTitle);
+        if (title instanceof TextView) {
+            out.append(' ').append(((TextView) title).getText());
+        }
+        return out.toString();
     }
 
     @Test

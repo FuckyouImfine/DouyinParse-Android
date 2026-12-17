@@ -219,6 +219,94 @@
     <string name="xhs_cookie_empty">剪贴板中没有可保存的小红书 Cookie</string>
     <string name="xhs_cookie_saved">小红书 Cookie 已保存</string>
     <string name="xhs_cookie_cleared">小红书 Cookie 已清除，抖音登录态不受影响</string>
+
+    <!-- Phase 2 UI 重构：登录中心 / Cookie 管理 / 设置 -->
+    <string name="platform_douyin">抖音</string>
+    <string name="platform_xhs">小红书</string>
+    <string name="settings_account_title">账号与登录</string>
+    <string name="settings_account_entry_desc">抖音、小红书独立登录与 Cookie 状态</string>
+    <string name="settings_cookie_center">Cookie 管理</string>
+    <string name="settings_cookie_center_desc">按平台隔离 · 脱敏展示 · 有效性检测</string>
+    <string name="settings_xhs_dir">小红书保存到</string>
+    <string name="dir_xhs_pictures">Pictures/红书解析</string>
+    <string name="login_center_title">登录与账号</string>
+    <string name="login_center_hero_title">平台账号</string>
+    <string name="login_center_hero_sub">抖音与小红书分别登录、分别检测、分别退出，登录态互不影响。</string>
+    <string name="login_center_loading">正在读取账号状态…</string>
+    <string name="login_center_success">登录状态已更新</string>
+    <string name="login_center_login_cancelled">已取消登录</string>
+    <string name="login_center_login_failed">登录失败，请重试或手动导入 Cookie</string>
+    <string name="login_entry_douyin">登录抖音</string>
+    <string name="login_entry_xhs">登录小红书</string>
+    <string name="login_relogin">重新登录</string>
+    <string name="login_manage_cookie">管理 Cookie</string>
+    <string name="login_logout">退出登录</string>
+    <string name="login_logout_douyin_title">退出抖音登录？</string>
+    <string name="login_logout_douyin_message">仅清除抖音 Cookie、网页登录状态与账号资料，不影响小红书。</string>
+    <string name="login_logout_xhs_title">退出小红书登录？</string>
+    <string name="login_logout_xhs_message">仅清除小红书 Cookie 与网页登录状态，不影响抖音。</string>
+    <string name="login_logout_confirm">退出登录</string>
+    <string name="login_logout_done_douyin">已退出抖音登录</string>
+    <string name="login_logout_done_xhs">已退出小红书登录</string>
+    <string name="login_logout_cleaning">正在清理%1$s登录状态…</string>
+    <string name="login_logout_cleanup_incomplete">Cookie 已清除，但网页登录状态清理未完成（%1$s）</string>
+
+    <string name="cookie_center_title">Cookie 管理</string>
+    <string name="cookie_hero_title">平台隔离的 Cookie 管理</string>
+    <string name="cookie_hero_sub">统一页面，按平台独立保存、检测与清除；界面只展示脱敏摘要。</string>
+    <string name="cookie_platform_isolation">当前仅显示%1$s Cookie；切换平台不会读取或修改另一平台的登录数据。</string>
+    <string name="cookie_info_config">配置状态</string>
+    <string name="cookie_info_updated">最近更新时间</string>
+    <string name="cookie_info_validated">最近一次检测</string>
+    <string name="cookie_info_result">检测结果</string>
+    <string name="cookie_configured">已配置</string>
+    <string name="cookie_not_configured">未配置</string>
+    <string name="cookie_time_unrecorded">未记录</string>
+    <string name="cookie_never_validated">尚未检测</string>
+    <string name="cookie_result_none">—</string>
+    <string name="cookie_masked_title">脱敏 Cookie 摘要</string>
+    <string name="cookie_empty_summary">未配置 Cookie。可手动导入，或前往登录页扫码/网页登录。</string>
+    <string name="cookie_btn_import">手动导入 Cookie</string>
+    <string name="cookie_btn_update">更新 Cookie</string>
+    <string name="cookie_btn_validate">检测有效性</string>
+    <string name="cookie_btn_clearing">正在清除…</string>
+    <string name="cookie_btn_validating">正在检测…</string>
+    <string name="cookie_btn_clear">清除当前平台 Cookie</string>
+    <string name="cookie_validating">正在检测网络与登录状态…</string>
+    <string name="cookie_clear_title">清除%1$s Cookie？</string>
+    <string name="cookie_clear_message">仅清除%1$s的 Cookie、检测记录与本地账号资料，不影响另一平台。此操作不可撤销。</string>
+    <string name="cookie_clear_confirm">确认清除</string>
+    <string name="cookie_cleared_current">已清除%1$s Cookie</string>
+    <string name="cookie_import_title">导入%1$s Cookie</string>
+    <string name="cookie_import_hint">粘贴完整 Cookie 字符串（name=value; …）。下一步会校验格式并展示脱敏确认。</string>
+    <string name="cookie_import_input_hint">粘贴 Cookie 字符串</string>
+    <string name="cookie_import_next">下一步</string>
+    <string name="cookie_import_confirm_title">确认保存%1$s Cookie？</string>
+    <string name="cookie_import_confirm_message">仅显示脱敏摘要：\n%1$s\n\n保存后页面只展示脱敏内容；请确认 Cookie 来自可信来源。</string>
+    <string name="cookie_import_confirm_save">确认保存</string>
+    <string name="cookie_saved_unverified">%1$s Cookie 已保存（已配置，未验证）</string>
+    <string name="cookie_validation_busy">正在检测中，请稍候</string>
+    <string name="cookie_validation_started">已开始检测</string>
+    <string name="cookie_state_not_configured">未配置</string>
+    <string name="cookie_state_unverified">已配置，未验证</string>
+    <string name="cookie_state_valid">验证有效</string>
+    <string name="cookie_state_invalid">验证失效</string>
+    <string name="cookie_state_failed_unknown">验证失败，原因未知</string>
+    <string name="cookie_state_network_unavailable">网络不可用</string>
+
+    <string name="xhs_login_title">登录小红书</string>
+    <string name="xhs_login_hero_sub">网页扫码登录 · 独立保存 Cookie</string>
+    <string name="xhs_login_hint">在页面中扫码或完成网页登录；检测到 web_session 后自动保存并返回，Cookie 仅用于小红书。</string>
+    <string name="xhs_login_status_loading">正在加载小红书登录页…</string>
+    <string name="xhs_login_status_waiting">等待登录 · 请扫码或完成网页验证</string>
+    <string name="xhs_login_status_ok">已检测到小红书登录态，正在保存…</string>
+    <string name="xhs_login_status_error">网页加载失败（%1$s），请重试或手动粘贴 Cookie</string>
+    <string name="xhs_login_retry">重新加载</string>
+    <string name="xhs_login_manual">手动粘贴 Cookie</string>
+    <string name="xhs_login_manual_title">手动粘贴小红书 Cookie</string>
+    <string name="xhs_login_manual_hint">粘贴包含 web_session 的整段 Cookie；保存前会校验格式并确认。</string>
+    <string name="xhs_login_saved">小红书 Cookie 已保存</string>
+    <string name="xhs_login_failed">未检测到 web_session，请检查 Cookie 是否完整</string>
 </resources>
 
 

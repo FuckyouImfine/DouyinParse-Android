@@ -25,6 +25,25 @@
             android:theme="@style/Theme.DouyinParse" />
 
         <activity
+            android:name=".ui.LoginCenterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.DouyinParse" />
+
+        <activity
+            android:name=".ui.CookieCenterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.DouyinParse" />
+
+        <activity
+            android:name=".ui.XhsLoginWebActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.DouyinParse" />
+
+        <activity
             android:name=".ui.CookieTutorialActivity"
             android:exported="false"
             android:theme="@style/Theme.DouyinParse" />

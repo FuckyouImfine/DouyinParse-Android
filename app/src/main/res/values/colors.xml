@@ -69,4 +69,19 @@
     <color name="icon_soft_purple">#1A6C5CE7</color>
     <color name="icon_soft_orange">#1FFF9F0A</color>
     <color name="icon_soft_green">#1F34C759</color>
+
+    <!-- iOS 26 Liquid Glass 登录/Cookie 管理 -->
+    <color name="glass_panel_top">#D9FFFFFF</color>
+    <color name="glass_panel_bottom">#99FFFFFF</color>
+    <color name="glass_inset">#80FFFFFF</color>
+    <color name="glass_stroke_strong">#E6FFFFFF</color>
+    <color name="glass_shadow">#146C5CE7</color>
+    <color name="douyin_solid">#1C1C22</color>
+    <color name="douyin_soft">#141C1C22</color>
+    <color name="xhs_solid">#E63B5A</color>
+    <color name="xhs_soft">#14E63B5A</color>
+    <color name="pill_danger_bg">#FFECEA</color>
+    <color name="pill_neutral_bg">#ECECF2</color>
+    <color name="pill_neutral_text">#5F5E6B</color>
+    <color name="overlay_soft">#33000000</color>
 </resources>
