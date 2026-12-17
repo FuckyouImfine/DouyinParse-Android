@@ -22,10 +22,15 @@ public class UnifiedParseResult {
     public String originalUrl = "";
     public String resolvedUrl = "";
     public String title = "";
+    public String description = "";
     public String author = "";
+    public String authorAvatar = "";
     public String coverUrl = "";
-    /** video / image / unknown（平台原始类型语义） */
+    /** video / image / gallery / unknown（平台原始类型语义） */
     public String mediaType = "";
+    public final List<String> tags = new ArrayList<>();
+    public int collectedCount;
+    public String detailJson = "";
     public final List<UnifiedMediaItem> images = new ArrayList<>();
     public final List<UnifiedMediaItem> videos = new ArrayList<>();
     public final List<String> imageQualities = new ArrayList<>();
@@ -36,7 +41,7 @@ public class UnifiedParseResult {
 
     /** 抖音原始扩展信息：Quality / Album / Live 与原有资源数据不丢失。 */
     public Aweme douyinAweme;
-    /** 小红书数据结构占位；未获得迁移授权前不填充任何解析实现数据。 */
+    /** 小红书专属扩展信息（WorkDetail / MediaResource / tags / collectedCount / detailJson）。 */
     public XhsWorkData xhsData;
 
     public static UnifiedParseResult fromDouyin(String originalUrl, String resolvedUrl, Aweme aweme) {
@@ -49,14 +54,17 @@ public class UnifiedParseResult {
             return result;
         }
         result.title = aweme.desc == null ? "" : aweme.desc;
+        result.description = result.title;
         result.author = aweme.authorName == null ? "" : aweme.authorName;
+        result.authorAvatar = aweme.authorAvatar == null ? "" : aweme.authorAvatar;
         result.coverUrl = aweme.coverUrl == null ? "" : aweme.coverUrl;
         result.mediaType = aweme.isAlbum() ? "image" : "video";
 
         result.extras.put("aweme", aweme);
         result.extras.put("awemeId", aweme.awemeId);
         result.extras.put("rawType", aweme.contentType);
-        result.extras.put("qualities", new ArrayList<>(aweme.qualities));
+        result.extras.put("qualities", aweme.qualities == null
+                ? new ArrayList<Quality>() : new ArrayList<>(aweme.qualities));
         result.extras.put("album", aweme.album);
         result.extras.put("diggCount", aweme.diggCount);
         result.extras.put("commentCount", aweme.commentCount);
@@ -72,6 +80,8 @@ public class UnifiedParseResult {
                 result.videoQualities.add(ratio);
                 UnifiedMediaItem item = new UnifiedMediaItem();
                 item.url = quality.url;
+                item.originalUrl = quality.url;
+                item.thumbnailUrl = result.coverUrl;
                 item.coverUrl = result.coverUrl;
                 item.title = result.title;
                 item.quality = ratio.toUpperCase(Locale.ROOT);
@@ -95,6 +105,8 @@ public class UnifiedParseResult {
                 }
                 UnifiedMediaItem item = new UnifiedMediaItem();
                 item.url = imageUrl;
+                item.originalUrl = imageUrl;
+                item.thumbnailUrl = imageUrl;
                 item.coverUrl = imageUrl;
                 item.title = result.title;
                 item.mediaType = "image";
@@ -107,7 +119,9 @@ public class UnifiedParseResult {
                     item.extras.put("liveImage", Boolean.TRUE);
                     UnifiedMediaItem live = new UnifiedMediaItem();
                     live.url = liveVideoUrl;
+                    live.originalUrl = liveVideoUrl;
                     live.coverUrl = imageUrl;
+                    live.thumbnailUrl = imageUrl;
                     live.title = result.title;
                     live.mediaType = "live_video";
                     live.extension = DownloadNamingPolicy.resolveExtension(liveVideoUrl, ".mp4");
@@ -126,6 +140,46 @@ public class UnifiedParseResult {
         result.videoCount = result.videos.size();
         result.extras.put("imageQualities", new ArrayList<>(result.imageQualities));
         result.extras.put("videoQualities", new ArrayList<>(result.videoQualities));
+        return result;
+    }
+
+    public static UnifiedParseResult fromXhs(String originalUrl, String resolvedUrl,
+                                              XhsWorkData data) {
+        UnifiedParseResult result = new UnifiedParseResult();
+        result.platformType = PlatformType.XHS;
+        result.originalUrl = originalUrl == null ? "" : originalUrl;
+        result.resolvedUrl = resolvedUrl == null ? "" : resolvedUrl;
+        result.xhsData = data;
+        if (data == null) {
+            return result;
+        }
+        result.title = data.title == null ? "" : data.title;
+        result.description = data.description == null ? "" : data.description;
+        result.author = data.authorName == null ? "" : data.authorName;
+        result.authorAvatar = data.authorAvatar == null ? "" : data.authorAvatar;
+        result.coverUrl = data.coverUrl == null ? "" : data.coverUrl;
+        result.mediaType = data.mediaType == null ? "unknown" : data.mediaType;
+        result.tags.addAll(data.tags);
+        result.collectedCount = data.collectedCount;
+        result.detailJson = data.detailJson == null ? "" : data.detailJson;
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if (item == null) {
+                continue;
+            }
+            if ("image".equals(item.mediaType)) {
+                result.images.add(item);
+            } else if ("video".equals(item.mediaType) || "live_video".equals(item.mediaType)) {
+                result.videos.add(item);
+            }
+        }
+        result.imageCount = result.images.size();
+        result.videoCount = result.videos.size();
+        result.extras.put("xhsWorkId", data.workId == null ? "" : data.workId);
+        result.extras.put("likedCount", data.likedCount);
+        result.extras.put("commentCount", data.commentCount);
+        result.extras.put("shareCount", data.shareCount);
+        result.extras.put("detailJson", result.detailJson);
+        result.extras.put("mediaResources", new ArrayList<>(data.mediaResources));
         return result;
     }
 }

@@ -7,6 +7,10 @@ import java.util.Map;
 public class UnifiedMediaItem {
 
     public String url = "";
+    /** 平台返回的原始资源地址（不将缩略图冒充原图）。 */
+    public String originalUrl = "";
+    /** 缩略图/预览图地址，仅用于展示。 */
+    public String thumbnailUrl = "";
     public String coverUrl = "";
     public String title = "";
     public String quality = "";
