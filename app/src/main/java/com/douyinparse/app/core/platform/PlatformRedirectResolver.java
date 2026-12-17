@@ -48,7 +48,12 @@ public final class PlatformRedirectResolver {
         private final OkHttpClient client;
 
         public OkHttpHopFetcher() {
+            this(new com.douyinparse.app.core.security.NetworkAddressPolicy.SafeDns());
+        }
+
+        public OkHttpHopFetcher(okhttp3.Dns dns) {
             this.client = new OkHttpClient.Builder()
+                    .dns(dns)
                     .followRedirects(false)
                     .followSslRedirects(false)
                     .connectTimeout(8, TimeUnit.SECONDS)

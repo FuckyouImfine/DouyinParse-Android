@@ -8,7 +8,9 @@ import android.util.Log;
 
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.core.security.NetworkAddressPolicy;
 import com.douyinparse.app.download.DownloadNamingPolicy;
+import com.douyinparse.app.download.DownloadRedirectPolicy;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -21,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -67,7 +70,8 @@ public class DownloadCenter {
                     PlatformType platformType, String fileExtension, String targetDirectory) {
             this.url = url;
             this.coverUrl = coverUrl == null ? "" : coverUrl;
-            this.title = title == null || title.trim().isEmpty() ? name : title.trim();
+            String rawName = name == null ? "" : name.trim();
+            this.title = title == null || title.trim().isEmpty() ? rawName : title.trim();
             this.kind = kind == null ? Kind.IMAGE : kind;
             this.mediaType = this.kind;
             this.platformType = platformType == null ? PlatformType.DOUYIN : platformType;
@@ -77,8 +81,12 @@ public class DownloadCenter {
                     : DownloadNamingPolicy.normalizeExtension(fileExtension);
             this.targetDirectory = targetDirectory == null || targetDirectory.trim().isEmpty()
                     ? DownloadNamingPolicy.folderFor(this.platformType) : targetDirectory.trim();
-            this.name = name == null || name.trim().isEmpty()
-                    ? DownloadNamingPolicy.generateCandidate(this.fileExtension) : name.trim();
+            // 所有下载入口统一强制命名策略：任何非 IMG_#####.<ext> 或无扩展名不符的名称
+            // 都会被重新生成，禁止调用方绕过命名规则传入标题/作者/自定义文件名。
+            boolean validName = DownloadNamingPolicy.isValidFileName(rawName)
+                    && rawName.endsWith(this.fileExtension);
+            this.name = validName ? rawName
+                    : DownloadNamingPolicy.generateCandidate(this.fileExtension);
             this.sourceUrl = url == null ? "" : url;
             this.taskId = UUID.randomUUID().toString();
         }
@@ -105,6 +113,11 @@ public class DownloadCenter {
         public long totalBytes;
         public long speed;
         public String message = "";
+        public boolean atomicPublish = true;
+        public boolean visibilityRisk;
+        public boolean tempCleanupFailed;
+        public String publishState = "";
+        public String diagnostic = "";
 
         // 仅后台线程用于计算速度，不参与界面拷贝。
         long lastTick;
@@ -182,9 +195,11 @@ public class DownloadCenter {
     private DownloadCenter(Context context) {
         this.appContext = context;
         this.http = new OkHttpClient.Builder()
+                .dns(new NetworkAddressPolicy.SafeDns())
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
-                .followRedirects(true)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build();
     }
 
@@ -263,21 +278,32 @@ public class DownloadCenter {
                 item.progress = 0;
                 item.speed = 0;
                 item.message = "";
+                item.atomicPublish = true;
+                item.visibilityRisk = false;
+                item.tempCleanupFailed = false;
+                item.publishState = "";
+                item.diagnostic = "";
                 publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
 
                 try {
                     String ext = DownloadNamingPolicy.normalizeExtension(item.fileExtension);
                     String mime = DownloadNamingPolicy.mimeForExtension(ext);
                     long savedBytes;
+                    Downloader.SavedFile saved;
                     try (Stream stream = openStream(item)) {
                         item.totalBytes = stream.length;
-                        Downloader.SavedFile saved = Downloader.save(appContext, stream.input, ext,
+                        saved = Downloader.save(appContext, stream.input, ext,
                                 mime, item.kind == Kind.IMAGE, stream.length,
                                 item.targetDirectory,
                                 (done, total) -> onFileProgress(item, items, done, total));
-                        savedBytes = saved.bytes;
-                        item.name = saved.fileName;
                     }
+                    savedBytes = saved.bytes;
+                    item.name = saved.fileName;
+                    item.atomicPublish = saved.atomicPublish;
+                    item.visibilityRisk = saved.visibilityRisk;
+                    item.tempCleanupFailed = saved.tempCleanupFailed;
+                    item.publishState = saved.publishState;
+                    item.diagnostic = saved.diagnostic;
                     if (savedBytes <= 0) {
                         throw new IOException("下载内容为空");
                     }
@@ -288,13 +314,23 @@ public class DownloadCenter {
                     item.speed = 0;
                     item.bytes = savedBytes;
                     item.totalBytes = savedBytes;
-                    item.message = "";
+                    item.message = saved.visibilityRisk
+                            ? "已保存（非原子提交，存在可见性风险）"
+                            : saved.tempCleanupFailed ? "已保存（临时文件清理失败）" : "";
                     success++;
                 } catch (Exception e) {
                     Log.w("DownloadCenter", "download failed: " + e.getClass().getSimpleName(), e);
                     item.status = ItemStatus.FAILED;
                     item.downloadStatus = item.status;
                     item.speed = 0;
+                    item.publishState = "FAILED";
+                    item.diagnostic = e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage();
+                    if (e instanceof Downloader.PublishVerifyException) {
+                        item.publishState = Downloader.PublishVerifyException.STATE;
+                        item.atomicPublish = false;
+                        item.diagnostic = e.getMessage() == null ? "" : e.getMessage();
+                    }
                     item.message = friendlyError(e);
                     lastError = item.message;
                 }
@@ -344,30 +380,48 @@ public class DownloadCenter {
     }
 
     private Stream openStream(TaskState item) throws IOException {
-        Request.Builder builder = new Request.Builder()
-                .url(item.sourceUrl)
-                .get();
-        if (item.platformType == PlatformType.XHS) {
-            // 小红书请求只带自身 Referer，绝不携带抖音 Cookie/Referer 或 Authorization。
-            builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
-                    .header("Referer", "https://www.xiaohongshu.com/");
-        } else {
-            builder.header("User-Agent", DouyinApi.UA)
-                    .header("Referer", "https://www.douyin.com/");
-        }
-        Request request = builder.build();
-        Response response = http.newCall(request).execute();
-        if (!response.isSuccessful()) {
+        HttpUrl url = DownloadRedirectPolicy.validateInitial(item.sourceUrl, item.platformType);
+        int redirects = 0;
+        while (true) {
+            Request request = buildDownloadRequest(url, item.platformType);
+            Response response = http.newCall(request).execute();
             int code = response.code();
-            response.close();
-            throw new IOException("HTTP " + code);
+            if (code >= 300 && code < 400) {
+                String location = response.header("Location");
+                response.close();
+                if (redirects >= DownloadRedirectPolicy.MAX_REDIRECTS) {
+                    throw new IOException("REDIRECT_TOO_MANY: 重定向次数超过上限");
+                }
+                url = DownloadRedirectPolicy.resolveRedirect(url, location, item.platformType);
+                redirects++;
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                response.close();
+                throw new IOException("HTTP " + code);
+            }
+            ResponseBody body = response.body();
+            if (body == null) {
+                response.close();
+                throw new IOException("空响应");
+            }
+            return new Stream(response, body.byteStream(), body.contentLength());
         }
-        ResponseBody body = response.body();
-        if (body == null) {
-            response.close();
-            throw new IOException("空响应");
+    }
+
+    /**
+     * 每一跳重新构造请求头：绝不携带 Cookie/Authorization；仅平台自有域名附带平台 Referer，
+     * CDN 域名只带通用 UA，避免平台 Referer 泄漏给不受信任目标。
+     */
+    private static Request buildDownloadRequest(HttpUrl url, PlatformType platform) {
+        Request.Builder builder = new Request.Builder().url(url).get()
+                .header("User-Agent", DownloadRedirectPolicy.userAgent(platform));
+        if (DownloadRedirectPolicy.isPlatformOwnedHost(platform, url.host())) {
+            builder.header("Referer", DownloadRedirectPolicy.referer(platform));
+        } else {
+            builder.header("Referer", "");
         }
-        return new Stream(response, body.byteStream(), body.contentLength());
+        return builder.build();
     }
 
     private void onFileProgress(TaskState item, List<TaskState> items, long done, long totalBytes) {
@@ -447,6 +501,11 @@ public class DownloadCenter {
         target.totalBytes = source.totalBytes;
         target.speed = source.speed;
         target.message = source.message;
+        target.atomicPublish = source.atomicPublish;
+        target.visibilityRisk = source.visibilityRisk;
+        target.tempCleanupFailed = source.tempCleanupFailed;
+        target.publishState = source.publishState;
+        target.diagnostic = source.diagnostic;
         return target;
     }
 

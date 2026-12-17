@@ -277,14 +277,22 @@ public class LoginWebActivity extends AppCompatActivity {
     private void clearSessionThenReload() {
         binding.loginProgress.setVisibility(View.VISIBLE);
         binding.loginStatus.setText(R.string.login_status_loading);
-        // 禁止全局清理 Cookie：只清理抖音域名已知 Cookie，由平台 Provider 隔离管理。
-        new DouyinCookieProvider().clearWebViewSession();
-        binding.loginWeb.clearCache(true);
-        binding.loginWeb.clearHistory();
-        handler.post(() -> {
-            if (!isFinishing() && !isDestroyed()) {
-                reload();
+        // 严格平台隔离：只清理抖音相关域名/Domain/Path 的 Cookie，等待异步回调完成或超时后，
+        // 才允许 flush/清缓存/reload；超时跳过 flush 并记录诊断，不报告完全成功。
+        new DouyinCookieProvider().clearWebViewSession(result -> {
+            if (binding == null || isFinishing() || isDestroyed()) {
+                return;
             }
+            if (result.flushSkipped || !result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie cleanup incomplete: state=" + result.diagnostic);
+            }
+            binding.loginWeb.clearCache(true);
+            binding.loginWeb.clearHistory();
+            handler.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    reload();
+                }
+            });
         });
     }
 
@@ -537,12 +545,18 @@ public class LoginWebActivity extends AppCompatActivity {
     }
 
     private void resetWebCookies() {
-        // 严格平台隔离：不调用全局 removeAllCookies，仅刷新抖音登录页并提示。
-        CookieManager manager = CookieManager.getInstance();
-        manager.flush();
-        toast(R.string.login_reset_done);
-        saved = false;
-        reload();
+        // 严格平台隔离：不调用全局 removeAllCookies，按抖音域名/Path 清理并等待回调。
+        new DouyinCookieProvider().clearWebViewSession(result -> {
+            if (binding == null || isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (result.flushSkipped || !result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie reset incomplete: state=" + result.diagnostic);
+            }
+            toast(R.string.login_reset_done);
+            saved = false;
+            reload();
+        });
     }
 
     // ---- 状态与兜底 ----

@@ -20,7 +20,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Locale;
 
 /**
  * 下载文件提交层：
@@ -41,14 +41,44 @@ public final class Downloader {
         public final boolean atomicPublish;
         public final boolean visibilityRisk;
         public final boolean tempCleanupFailed;
+        public final String publishState;
+        public final String diagnostic;
 
         SavedFile(String fileName, long bytes, boolean atomicPublish, boolean visibilityRisk,
-                  boolean tempCleanupFailed) {
+                  boolean tempCleanupFailed, String publishState, String diagnostic) {
             this.fileName = fileName;
             this.bytes = bytes;
             this.atomicPublish = atomicPublish;
             this.visibilityRisk = visibilityRisk;
             this.tempCleanupFailed = tempCleanupFailed;
+            this.publishState = publishState == null ? "" : publishState;
+            this.diagnostic = diagnostic == null ? "" : diagnostic;
+        }
+    }
+
+    /** 硬链接发布后的复核失败：禁止报告成功；归属不明时保留路径并携带诊断。 */
+    public static final class PublishVerifyException extends IOException {
+        public static final String STATE = "PUBLISH_VERIFY_FAILED";
+        public final boolean ownershipConfirmed;
+
+        PublishVerifyException(String diagnostic, boolean ownershipConfirmed) {
+            super("PUBLISH_VERIFY_FAILED: " + diagnostic);
+            this.ownershipConfirmed = ownershipConfirmed;
+        }
+    }
+
+    /** Android 10+ MediaStore 插入后的名称校验；任何不一致或重复都失败关闭并附诊断。 */
+    static void validateMediaStorePostInsert(String expectedName, String actualName,
+                                              int sameNameCount) throws IOException {
+        if (actualName == null || actualName.trim().isEmpty()) {
+            throw new IOException("MEDIASTORE_VERIFY_FAILED: 无法读取 DISPLAY_NAME");
+        }
+        if (!expectedName.equals(actualName)) {
+            throw new IOException("MEDIASTORE_NAME_CONFLICT: 返回名称与请求不一致: "
+                    + expectedName + " -> " + actualName);
+        }
+        if (sameNameCount != 1) {
+            throw new IOException("MEDIASTORE_NAME_CONFLICT: 同目录同名记录数=" + sameNameCount);
         }
     }
 
@@ -98,9 +128,11 @@ public final class Downloader {
                     throw new IOException("无法在相册中创建文件");
                 }
 
-                String actualName = queryDisplayName(resolver, uri);
-                int sameNameCount = countSameName(resolver, collection, fileName, relativePath);
-                if (!fileName.equals(actualName) || sameNameCount > 1) {
+                String actualName = queryDisplayNameOrThrow(resolver, uri);
+                int sameNameCount = countSameNameOrThrow(resolver, collection, fileName, relativePath);
+                try {
+                    validateMediaStorePostInsert(fileName, actualName, sameNameCount);
+                } catch (IOException conflict) {
                     // 当前任务刚插入的 pending 行归自己所有，冲突时只删除该行后重试。
                     resolver.delete(uri, null, null);
                     uri = null;
@@ -129,7 +161,8 @@ public final class Downloader {
                     throw new IOException("相册文件发布失败");
                 }
                 published = true;
-                return new SavedFile(fileName, bytes, true, false, false);
+                return new SavedFile(fileName, bytes, true, false, false,
+                        "MEDIASTORE_VERIFIED", "");
             } catch (IOException e) {
                 throw e;
             } finally {
@@ -144,11 +177,13 @@ public final class Downloader {
     }
 
     private static boolean mediaStoreNameExists(ContentResolver resolver, Uri collection,
-                                                String fileName, String relativePath) {
-        return countSameName(resolver, collection, fileName, relativePath) > 0;
+                                                String fileName, String relativePath)
+            throws IOException {
+        return countSameNameOrThrow(resolver, collection, fileName, relativePath) > 0;
     }
 
-    private static String queryDisplayName(ContentResolver resolver, Uri uri) {
+    private static String queryDisplayNameOrThrow(ContentResolver resolver, Uri uri)
+            throws IOException {
         Cursor cursor = null;
         try {
             cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME},
@@ -158,7 +193,8 @@ public final class Downloader {
             }
             return null;
         } catch (RuntimeException e) {
-            return null;
+            throw new IOException("MEDIASTORE_VERIFY_FAILED: 查询 DISPLAY_NAME 失败: "
+                    + e.getClass().getSimpleName(), e);
         } finally {
             if (cursor != null) {
                 cursor.close();
@@ -166,8 +202,9 @@ public final class Downloader {
         }
     }
 
-    private static int countSameName(ContentResolver resolver, Uri collection, String fileName,
-                                     String relativePath) {
+    private static int countSameNameOrThrow(ContentResolver resolver, Uri collection,
+                                             String fileName, String relativePath)
+            throws IOException {
         Cursor cursor = null;
         try {
             cursor = resolver.query(collection,
@@ -175,10 +212,14 @@ public final class Downloader {
                     MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
                             + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
                     new String[]{fileName, relativePath}, null);
-            return cursor == null ? 0 : cursor.getCount();
+            if (cursor == null) {
+                throw new IOException("MEDIASTORE_VERIFY_FAILED: 同名记录查询返回空游标，无法确认唯一性");
+            }
+            return cursor.getCount();
         } catch (RuntimeException e) {
-            // 查询失败时按“无法确认唯一”处理，宁可换名也不冒覆盖风险。
-            return 1;
+            // 查询失败必须失败关闭并保留诊断，不能推断为“不存在同名记录”。
+            throw new IOException("MEDIASTORE_VERIFY_FAILED: 同名记录查询失败，无法确认唯一性: "
+                    + e.getClass().getSimpleName(), e);
         } finally {
             if (cursor != null) {
                 cursor.close();
@@ -219,7 +260,10 @@ public final class Downloader {
                     new String[]{new File(dir, saved.fileName).getAbsolutePath()},
                     new String[]{mime}, null);
             return new SavedFile(saved.fileName, saved.bytes, saved.atomicPublish,
-                    saved.visibilityRisk, tempCleanupFailed);
+                    saved.visibilityRisk,
+                    tempCleanupFailed || saved.tempCleanupFailed,
+                    tempCleanupFailed ? "TEMP_CLEANUP_FAILED" : saved.publishState,
+                    tempCleanupFailed ? "临时文件删除失败，正式文件已保留" : saved.diagnostic);
         } finally {
             if (tempPresent && temp.exists()) {
                 // 只删除本次创建的精确临时文件。
@@ -238,7 +282,8 @@ public final class Downloader {
             boolean reserved = false;
             try {
                 if (tryHardLinkPublish(finalFile, temp, bytes)) {
-                    return new SavedFile(fileName, bytes, true, false, false);
+                    return new SavedFile(fileName, bytes, true, false, false,
+                            "PUBLISH_VERIFIED", "");
                 }
                 // 原子硬链接不可用：CREATE_NEW 原子预留文件名，再完整写入（非原子提交，可见性风险）。
                 reserved = finalFile.createNewFile();
@@ -246,7 +291,8 @@ public final class Downloader {
                     continue;
                 }
                 writeVerifiedCopy(temp, finalFile, bytes);
-                return new SavedFile(fileName, bytes, false, true, false);
+                return new SavedFile(fileName, bytes, false, true, false,
+                        "NON_ATOMIC_FALLBACK", "文件系统不支持硬链接原子发布，已以 CREATE_NEW 回退");
             } catch (FileAlreadyExistsException e) {
                 continue;
             } catch (IOException e) {
@@ -283,18 +329,31 @@ public final class Downloader {
         boolean sameFile = false;
         try {
             sameFile = Files.isSameFile(finalFile.toPath(), temp.toPath());
-            if (!sameFile || !Files.isRegularFile(finalFile.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-                    || finalFile.length() != expectedBytes) {
-                throw new IOException("正式文件发布后复核失败");
+            if (!sameFile) {
+                throw new PublishVerifyException("正式路径与临时路径不指向同一文件", false);
+            }
+            boolean regular = Files.isRegularFile(finalFile.toPath(),
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS);
+            long actualLength = finalFile.length();
+            if (!regular || actualLength != expectedBytes) {
+                throw new PublishVerifyException("正式文件类型或长度复核失败 regular="
+                        + regular + " length=" + actualLength + " expected=" + expectedBytes, true);
             }
             return true;
-        } catch (IOException | RuntimeException e) {
+        } catch (PublishVerifyException e) {
             if (sameFile) {
                 // 仅当确认正式路径仍指本次创建的文件时才清理该链接。
                 //noinspection ResultOfMethodCallIgnored
                 finalFile.delete();
             }
             throw e;
+        } catch (IOException | RuntimeException e) {
+            if (sameFile) {
+                //noinspection ResultOfMethodCallIgnored
+                finalFile.delete();
+            }
+            throw new PublishVerifyException("读取或核对正式文件身份异常: "
+                    + e.getClass().getSimpleName(), sameFile);
         }
     }
 

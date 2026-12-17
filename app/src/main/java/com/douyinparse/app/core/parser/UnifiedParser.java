@@ -109,14 +109,26 @@ public class UnifiedParser {
                 return;
             }
             activeAdapter = adapter;
+            try {
+                // 在锁内完成启动，避免旧线程在锁外调用共享 Adapter 取消新请求任务。
+                adapter.parse(route.normalizedUrl,
+                        result -> dispatch(callback, generation, result));
+            } catch (RuntimeException e) {
+                dispatch(callback, generation, ParserResult.failure(route.platform,
+                        "ADAPTER_EXCEPTION",
+                        e.getMessage() == null || e.getMessage().trim().isEmpty()
+                                ? "解析器内部异常" : e.getMessage()));
+            }
         }
-        adapter.parse(route.normalizedUrl,
-                result -> dispatch(callback, generation, result));
     }
 
     private void dispatch(ParserAdapter.Callback callback, int generation, ParserResult result) {
         if (callback != null && !isCancelled(generation)) {
-            callback.onResult(result);
+            try {
+                callback.onResult(result);
+            } catch (RuntimeException ignored) {
+                // 回调异常不能破坏解析器内部状态。
+            }
         }
     }
 

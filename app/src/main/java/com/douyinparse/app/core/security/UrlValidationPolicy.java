@@ -68,7 +68,58 @@ public final class UrlValidationPolicy {
         if (candidates.size() > 1) {
             return fail(PlatformRouteResult.Error.MULTIPLE_URLS, candidates.get(0), null, null, -1);
         }
-        return validateSingle(candidates.get(0));
+        Result single = validateSingle(candidates.get(0));
+        if (!single.isValid()) {
+            return single;
+        }
+        if (containsEmbeddedSecondLink(candidates.get(0))) {
+            return fail(PlatformRouteResult.Error.MULTIPLE_URLS, candidates.get(0), null, null, -1);
+        }
+        return single;
+    }
+
+    /**
+     * 检测被 URL 字符集吞进单个候选的第二个链接，例如英文逗号/分号连接或 path 中嵌入了
+     * 新的 http(s):// URL；这类输入必须按多链接拒绝。
+     */
+    private static boolean containsEmbeddedSecondLink(String candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        String lower = candidate.toLowerCase(Locale.ROOT);
+        int first = lower.indexOf("://");
+        if (first < 0) {
+            return false;
+        }
+        // query 参数值中的嵌套 URL（?url=https://...）不是多链接，交由 host 白名单拒绝；
+        // 其余位置（path 内、逗号/分号后）夹带的第二个链接必须按多链接拒绝。
+        int searchFrom = first + 1;
+        while (searchFrom < lower.length()) {
+            int next = lower.indexOf("http://", searchFrom);
+            int nextHttps = lower.indexOf("https://", searchFrom);
+            if (next < 0 || (nextHttps >= 0 && nextHttps < next)) {
+                next = nextHttps;
+            }
+            if (next < 0) {
+                break;
+            }
+            char before = next > 0 ? lower.charAt(next - 1) : ' ';
+            boolean queryValue = before == '=' || before == '&' || before == '?';
+            if (!queryValue) {
+                return true;
+            }
+            searchFrom = next + 4;
+        }
+        String[] segments = candidate.split("[,;，；]");
+        if (segments.length > 1) {
+            for (int i = 1; i < segments.length; i++) {
+                String segment = segments[i].trim();
+                if (segment.matches("(?i)^(?:https?://)?(?:[a-z0-9-]+\\.)+[a-z]{2,}.*$")) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** 用于重定向每一跳的严格校验（必须已经是完整 URL）。 */
@@ -127,11 +178,8 @@ public final class UrlValidationPolicy {
             return fail(PlatformRouteResult.Error.INVALID_URL, candidate, null, null, port);
         }
         host = host.toLowerCase(Locale.ROOT);
-        while (host.endsWith(".")) {
-            host = host.substring(0, host.length() - 1);
-        }
-        if (host.isEmpty() || !host.matches("[a-z0-9.-]+") || host.startsWith(".")
-                || host.endsWith(".") || host.contains("..")) {
+        if (host.endsWith(".") || host.startsWith(".") || host.contains("..")
+                || !host.matches("[a-z0-9.-]+")) {
             return fail(PlatformRouteResult.Error.INVALID_URL, candidate, null, null, port);
         }
         return new Result(PlatformRouteResult.Error.OK, candidate, withScheme, host, port);
