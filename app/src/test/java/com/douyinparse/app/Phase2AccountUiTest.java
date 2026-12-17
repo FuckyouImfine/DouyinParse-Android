@@ -420,7 +420,7 @@ public class Phase2AccountUiTest {
         ActivityController<XhsLoginWebActivity> controller =
                 Robolectric.buildActivity(XhsLoginWebActivity.class).setup();
         XhsLoginWebActivity activity = controller.get();
-        WebView web = activity.findViewById(R.id.xhs_login_web);
+        WebView web = activity.findViewById(R.id.web_view);
         assertNotNull(web);
         long deadline = System.currentTimeMillis() + 2500;
         while (Shadows.shadowOf(web).getLastLoadedUrl() == null
@@ -430,7 +430,7 @@ public class Phase2AccountUiTest {
         }
         String loaded = Shadows.shadowOf(web).getLastLoadedUrl();
         assertNotNull("必须等待小红书 Cookie 清理完成后再加载登录页", loaded);
-        assertEquals("https://www.xiaohongshu.com/", loaded);
+        assertEquals("https://www.xiaohongshu.com/login", loaded);
 
         String xhsAfter = manager.getCookie("https://www.xiaohongshu.com/");
         assertTrue("小红书登录前应清除旧 web_session，实际: " + xhsAfter,
@@ -443,7 +443,36 @@ public class Phase2AccountUiTest {
         assertTrue(settings.getJavaScriptEnabled());
         assertTrue("小红书登录页应使用桌面 UA: " + settings.getUserAgentString(),
                 settings.getUserAgentString().contains("Macintosh"));
-        assertEquals(View.VISIBLE, activity.findViewById(R.id.xhs_login_progress).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.qr_loading).getVisibility());
+        controller.close();
+    }
+
+    @Test
+    public void xhsLoginReusesOriginalNativeQrAndWebModeUi() {
+        ActivityController<XhsLoginWebActivity> controller =
+                Robolectric.buildActivity(XhsLoginWebActivity.class).setup();
+        XhsLoginWebActivity activity = controller.get();
+        waitForText(activity, R.id.tv_qr_status, "正在获取二维码…");
+        assertEquals("取消", text(activity, R.id.btn_cancel));
+        assertEquals("帮助", text(activity, R.id.btn_help));
+        assertEquals("刷新二维码", text(activity, R.id.btn_refresh_qr));
+        assertEquals("正在获取二维码…", text(activity, R.id.tv_qr_status));
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.native_root).getVisibility());
+        assertNotNull(activity.findViewById(R.id.iv_qr));
+        assertNotNull(activity.findViewById(R.id.qr_expired));
+        assertNotNull(activity.findViewById(R.id.qr_scanned));
+        assertNotNull(activity.findViewById(R.id.row_cookie_login));
+        assertTrue("二维码页面应复用原始 DOM 二维码提取规则",
+                XhsLoginWebActivity.qrSnapshotScript().contains("img.qrcode-img"));
+
+        // 「网页登录」进入原始 WebView 容器，「‹ 扫码登录」返回原生二维码页。
+        activity.findViewById(R.id.row_web_login).performClick();
+        idle();
+        assertEquals(View.GONE, activity.findViewById(R.id.native_root).getVisibility());
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.web_root).getVisibility());
+        activity.findViewById(R.id.btn_web_back).performClick();
+        idle();
+        assertEquals(View.VISIBLE, activity.findViewById(R.id.native_root).getVisibility());
         controller.close();
     }
 
@@ -463,7 +492,7 @@ public class Phase2AccountUiTest {
         ActivityController<XhsLoginWebActivity> controller =
                 Robolectric.buildActivity(XhsLoginWebActivity.class).setup();
         XhsLoginWebActivity activity = controller.get();
-        WebView web = activity.findViewById(R.id.xhs_login_web);
+        WebView web = activity.findViewById(R.id.web_view);
         long deadline = System.currentTimeMillis() + 2500;
         while (Shadows.shadowOf(web).getLastLoadedUrl() == null
                 && System.currentTimeMillis() < deadline) {

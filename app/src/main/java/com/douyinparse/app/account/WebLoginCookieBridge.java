@@ -98,14 +98,21 @@ public final class WebLoginCookieBridge {
     }
 
     /**
-     * 登录成功后保存当前平台凭据并 flush WebView Cookie；保存结果由仓库统一校验和落地。
+     * 刷新 WebView Cookie 到磁盘；只暴露给业务桥，UI 层不直接接触 CookieManager。
      */
-    public PlatformCookieRepository.SaveResult saveCapturedCookie(PlatformType platform, String cookie) {
+    public void flushCookies() {
         try {
             CookieManager.getInstance().flush();
         } catch (RuntimeException ignored) {
-            // WebView flush 失败不影响业务层已捕获 Cookie 的保存；下次登录会重新校验。
+            // WebView 尚未初始化或测试环境不支持 flush 时忽略。
         }
+    }
+
+    /**
+     * 登录成功后保存当前平台凭据并 flush WebView Cookie；保存结果由仓库统一校验和落地。
+     */
+    public PlatformCookieRepository.SaveResult saveCapturedCookie(PlatformType platform, String cookie) {
+        flushCookies();
         return repository.saveCookie(platform, cookie);
     }
 

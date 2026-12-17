@@ -84,4 +84,16 @@
     <color name="pill_neutral_bg">#ECECF2</color>
     <color name="pill_neutral_text">#5F5E6B</color>
     <color name="overlay_soft">#33000000</color>
+
+    <!-- 小红书登录页：复用原始 xhs-downloader-android 原生登录 UI 的 iOS 配色 -->
+    <color name="xhs_login_canvas">#F6F7F9</color>
+    <color name="xhs_login_accent">#D92038</color>
+    <color name="xhs_login_text_primary">#17212E</color>
+    <color name="xhs_login_text_secondary">#566477</color>
+    <color name="xhs_login_text_muted">#5A687C</color>
+    <color name="xhs_login_separator">#D7DEE7</color>
+    <color name="xhs_login_chev">#C5CCD6</color>
+    <color name="xhs_login_selection_surface">#FFF0F2</color>
+    <color name="xhs_login_selection_pressed">#FFE3E7</color>
+    <color name="xhs_login_ok">#146C3B</color>
 </resources>
