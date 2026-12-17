@@ -23,6 +23,7 @@ import com.douyinparse.app.BuildConfig;
 import com.douyinparse.app.R;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.cookie.DouyinCookieProvider;
+import com.douyinparse.app.core.cookie.XhsCookieProvider;
 import com.douyinparse.app.databinding.FragmentSettingsBinding;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
@@ -50,6 +51,7 @@ public class SettingsFragment extends Fragment {
         return App.api().getSelfProfile();
     };
 
+    private final XhsCookieProvider xhsCookieProvider = new XhsCookieProvider();
     private String rawCookie = "";
     private String checkingCookie;
     private CookieState cookieState = CookieState.MISSING;
@@ -91,6 +93,8 @@ public class SettingsFragment extends Fragment {
                 loginLauncher.launch(new Intent(requireContext(), LoginWebActivity.class)));
         b.rowCookieTutorial.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), CookieTutorialActivity.class)));
+        b.btnXhsCookiePaste.setOnClickListener(v -> saveXhsCookieFromClipboard());
+        b.btnXhsCookieClear.setOnClickListener(v -> clearXhsCookie());
 
         b.switchAutoClip.setChecked(Prefs.isAutoClipboard(requireContext()));
         b.switchAutoClip.setOnCheckedChangeListener((button, checked) ->
@@ -103,6 +107,7 @@ public class SettingsFragment extends Fragment {
                 .show());
 
         loadCookie(false);
+        renderXhsCookie();
     }
 
     @Override
@@ -110,6 +115,7 @@ public class SettingsFragment extends Fragment {
         super.onResume();
         if (b != null) {
             loadCookie(false);
+            renderXhsCookie();
         }
     }
 
@@ -118,6 +124,7 @@ public class SettingsFragment extends Fragment {
         super.onHiddenChanged(hidden);
         if (!hidden && b != null) {
             loadCookie(false);
+            renderXhsCookie();
         }
     }
 
@@ -352,6 +359,49 @@ public class SettingsFragment extends Fragment {
         toast(getString(R.string.cookie_pasted));
     }
 
+
+    private void renderXhsCookie() {
+        if (b == null) {
+            return;
+        }
+        String cookie = xhsCookieProvider.getCookie(requireContext());
+        cookie = cookie == null ? "" : cookie.trim();
+        boolean saved = !cookie.isEmpty();
+        b.xhsCookieStatus.setText(saved
+                ? R.string.xhs_cookie_status_saved : R.string.xhs_cookie_status_missing);
+        b.xhsCookieStatus.setTextColor(ContextCompat.getColor(requireContext(),
+                saved ? R.color.cyan : R.color.warn));
+        b.xhsCookieStatus.setBackgroundResource(saved
+                ? R.drawable.bg_pill_ok : R.drawable.bg_pill_warn);
+        String preview = CookieMask.preview(cookie);
+        b.xhsCookiePreview.setText(preview.isEmpty()
+                ? getString(R.string.cookie_preview_empty) : preview);
+    }
+
+    private void saveXhsCookieFromClipboard() {
+        ClipboardManager manager = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager == null || !manager.hasPrimaryClip() || manager.getPrimaryClip() == null
+                || manager.getPrimaryClip().getItemCount() == 0) {
+            toast(getString(R.string.xhs_cookie_empty));
+            return;
+        }
+        CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
+        String cookie = text == null ? "" : text.toString().trim();
+        if (cookie.isEmpty()) {
+            toast(getString(R.string.xhs_cookie_empty));
+            return;
+        }
+        xhsCookieProvider.saveCookie(requireContext(), cookie);
+        renderXhsCookie();
+        toast(getString(R.string.xhs_cookie_saved));
+    }
+
+    private void clearXhsCookie() {
+        xhsCookieProvider.clearCookie(requireContext());
+        renderXhsCookie();
+        toast(getString(R.string.xhs_cookie_cleared));
+    }
 
     private void toast(String text) {
         if (isAdded()) {

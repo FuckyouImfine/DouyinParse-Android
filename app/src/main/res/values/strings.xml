@@ -208,6 +208,15 @@
     <string name="author_avatar_desc">作者头像</string>
     <string name="type_badge_format">%1$s · %2$s</string>
     <string name="xhs_not_integrated">小红书解析模块尚未完成合法来源接入，请稍后使用。</string>
+    <string name="xhs_account_title">小红书账号（独立 Cookie）</string>
+    <string name="xhs_cookie_label">小红书 Cookie</string>
+    <string name="xhs_cookie_status_missing">未配置</string>
+    <string name="xhs_cookie_status_saved">已配置</string>
+    <string name="xhs_cookie_hint">从已登录的小红书网页复制 Cookie 后粘贴保存；仅用于小红书请求，与抖音登录态完全隔离。</string>
+    <string name="xhs_paste_and_save">粘贴并保存</string>
+    <string name="xhs_cookie_empty">剪贴板中没有可保存的小红书 Cookie</string>
+    <string name="xhs_cookie_saved">小红书 Cookie 已保存</string>
+    <string name="xhs_cookie_cleared">小红书 Cookie 已清除，抖音登录态不受影响</string>
 </resources>
 
 

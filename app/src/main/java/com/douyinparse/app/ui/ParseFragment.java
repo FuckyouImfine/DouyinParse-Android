@@ -45,11 +45,14 @@ import com.douyinparse.app.R;
 import com.douyinparse.app.core.Aweme;
 import com.douyinparse.app.core.Quality;
 import com.douyinparse.app.core.cookie.DouyinCookieProvider;
+import com.douyinparse.app.core.model.UnifiedMediaItem;
+import com.douyinparse.app.core.model.UnifiedParseResult;
 import com.douyinparse.app.core.parser.ParserResult;
 import com.douyinparse.app.core.platform.PlatformRouteResult;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.download.DownloadNamingPolicy;
 import com.douyinparse.app.xhs.adapter.XhsParserAdapter;
+import com.douyinparse.app.xhs.model.XhsWorkData;
 import com.douyinparse.app.databinding.FragmentParseBinding;
 import com.douyinparse.app.history.HistoryRecord;
 import com.douyinparse.app.history.HistoryStore;
@@ -79,6 +82,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     private final Handler ui = new Handler(Looper.getMainLooper());
 
     private Aweme current;
+    private XhsWorkData currentXhs;
+    private UnifiedParseResult currentUnified;
+    private final List<String> currentXhsImageUrls = new ArrayList<>();
     private int qualityIndex = 0;
     private String pendingLink;
     private boolean pendingParse;
@@ -331,6 +337,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         b.errorCard.setVisibility(View.GONE);
         b.statusCard.setVisibility(View.GONE);
         current = null;
+        currentXhs = null;
+        currentUnified = null;
+        currentXhsImageUrls.clear();
     }
 
     // ---- 解析 ----
@@ -368,6 +377,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
                 hideLoading();
                 if (result.data.douyinAweme != null) {
                     bind(result.data.douyinAweme);
+                } else if (result.data.platformType == PlatformType.XHS
+                        && result.data.xhsData != null) {
+                    bindXhs(result.data);
                 } else {
                     finishError("暂不支持展示该平台结果");
                 }
@@ -436,6 +448,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             return;
         }
         current = aweme;
+        currentXhs = null;
+        currentUnified = null;
+        currentXhsImageUrls.clear();
         qualityIndex = 0;
         exitSelection();
 
@@ -487,6 +502,127 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         b.resultCard.setVisibility(View.VISIBLE);
         saveHistory(aweme);
         clearInputAfterParseSuccess();
+    }
+
+    /** 渲染小红书统一结果；复用主工程结果卡片、图集多选与下载中心，不复制原小红书页面。 */
+    private void bindXhs(UnifiedParseResult result) {
+        if (b == null || result == null || result.xhsData == null) {
+            return;
+        }
+        XhsWorkData data = result.xhsData;
+        current = null;
+        currentXhs = data;
+        currentUnified = result;
+        currentXhsImageUrls.clear();
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if (item != null && "image".equals(item.mediaType)
+                    && item.url != null && !item.url.trim().isEmpty()
+                    && !currentXhsImageUrls.contains(item.url)) {
+                currentXhsImageUrls.add(item.url);
+            }
+        }
+        qualityIndex = 0;
+        exitSelection();
+
+        if (data.coverUrl != null && !data.coverUrl.isEmpty()) {
+            Glide.with(this).load(data.coverUrl).centerCrop().into(b.cover);
+        } else {
+            b.cover.setImageDrawable(null);
+        }
+        String name = data.authorName == null || data.authorName.trim().isEmpty()
+                ? "小红书用户" : data.authorName.trim();
+        b.author.setText(name);
+        b.avatar.setText(name.substring(0, 1));
+        loadAuthorAvatar(data.authorAvatar);
+        b.publishTime.setText("");
+
+        String title = data.title == null ? "" : data.title.trim();
+        String body = data.description == null ? "" : data.description.trim();
+        StringBuilder caption = new StringBuilder();
+        if (!title.isEmpty()) {
+            caption.append(title);
+        }
+        if (!body.isEmpty() && !body.equals(title)) {
+            if (caption.length() > 0) {
+                caption.append('\n');
+            }
+            caption.append(body);
+        }
+        if (!data.tags.isEmpty()) {
+            if (caption.length() > 0) {
+                caption.append('\n');
+            }
+            for (int i = 0; i < data.tags.size(); i++) {
+                if (i > 0) {
+                    caption.append(' ');
+                }
+                caption.append('#').append(data.tags.get(i));
+            }
+        }
+        String rawDesc = caption.toString();
+        b.desc.setText(rawDesc.isEmpty() ? "（无文案）" : rawDesc);
+        boolean hasDesc = !rawDesc.isEmpty();
+        b.descCopyHint.setVisibility(hasDesc ? View.VISIBLE : View.GONE);
+        b.desc.setClickable(hasDesc);
+        b.desc.setOnClickListener(hasDesc ? v -> copyCaption() : null);
+        b.descCopyHint.setOnClickListener(hasDesc ? v -> copyCaption() : null);
+        b.stats.setText("赞 " + Fmt.count(data.likedCount)
+                + "   ·   收藏 " + Fmt.count(data.collectedCount)
+                + "   ·   评论 " + Fmt.count(data.commentCount));
+
+        if (!currentXhsImageUrls.isEmpty()) {
+            b.coverFrame.setVisibility(View.GONE);
+            b.typeBadge.setText(getString(R.string.type_album));
+            b.typePill.setText(getString(R.string.type_album));
+            b.qualityLayout.setVisibility(View.GONE);
+            b.albumSection.setVisibility(View.VISIBLE);
+            b.albumHint.setVisibility(View.VISIBLE);
+            b.albumTitle.setText(getString(R.string.album_title, currentXhsImageUrls.size()));
+            albumAdapter.submit(currentXhsImageUrls);
+            b.btnDownload.setText(getString(R.string.download_album_count,
+                    currentXhsImageUrls.size()));
+            b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
+        } else {
+            b.coverFrame.setVisibility(View.VISIBLE);
+            b.typeBadge.setText(getString(R.string.type_video));
+            b.typePill.setText(getString(R.string.type_video));
+            b.albumSection.setVisibility(View.GONE);
+            b.qualityLayout.setVisibility(View.GONE);
+            b.coverQuality.setVisibility(View.GONE);
+            b.btnDownload.setText(R.string.download);
+            b.btnDownload.setIcon(ContextCompat.getDrawable(requireContext(), R.drawable.ic_download));
+        }
+        b.resultCard.setVisibility(View.VISIBLE);
+        saveHistoryXhs(result);
+        clearInputAfterParseSuccess();
+    }
+
+    private void saveHistoryXhs(UnifiedParseResult result) {
+        XhsWorkData data = result.xhsData;
+        if (data == null) {
+            return;
+        }
+        String workId = data.workId == null ? "" : data.workId.trim();
+        String url = data.sourceUrl != null && !data.sourceUrl.trim().isEmpty()
+                ? data.sourceUrl.trim() : result.originalUrl;
+        if (workId.isEmpty()) {
+            workId = url;
+        }
+        if (workId.isEmpty()) {
+            return;
+        }
+        HistoryRecord record = new HistoryRecord();
+        record.awemeId = "xhs_" + workId;
+        record.url = url == null ? "" : url;
+        record.title = data.title == null ? "" : data.title;
+        record.author = data.authorName == null ? "" : data.authorName;
+        record.coverUrl = data.coverUrl == null ? "" : data.coverUrl;
+        record.type = currentXhsImageUrls.isEmpty() ? "video" : "image";
+        record.quality = "";
+        record.imageCount = currentXhsImageUrls.size();
+        record.time = System.currentTimeMillis();
+        record.platform = PlatformType.XHS.id;
+        HistoryStore.add(appContext, record);
     }
 
     /** 解析成功后清空输入框，避免旧链接残留在解析页；结果卡片与历史记录保持不变。 */
@@ -640,6 +776,17 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     }
 
     private void selectAll() {
+        if (current == null && currentXhs != null) {
+            if (currentXhsImageUrls.isEmpty()) {
+                return;
+            }
+            selected.clear();
+            for (int i = 0; i < currentXhsImageUrls.size(); i++) {
+                selected.add(i);
+            }
+            applySelection();
+            return;
+        }
         if (current == null || current.album == null) {
             return;
         }
@@ -667,11 +814,21 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             b.albumTitle.setText(getString(current.album.live ? R.string.album_live : R.string.album_title,
                     current.album.count()));
             b.btnDownload.setText(getString(R.string.download_album_count, current.album.count()));
+        } else if (currentXhs != null && !currentXhsImageUrls.isEmpty()) {
+            b.albumTitle.setText(getString(R.string.album_title, currentXhsImageUrls.size()));
+            b.btnDownload.setText(getString(R.string.download_album_count,
+                    currentXhsImageUrls.size()));
         }
     }
 
     private void applySelection() {
-        if (b == null || current == null || current.album == null) {
+        if (b == null || (current == null && currentXhs == null)) {
+            return;
+        }
+        if (current == null && (currentXhs == null || currentXhsImageUrls.isEmpty())) {
+            return;
+        }
+        if (current != null && current.album == null && currentXhsImageUrls.isEmpty()) {
             return;
         }
         albumAdapter.setSelectionMode(true);
@@ -688,10 +845,12 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     // ---- 下载 ----
 
     private void onDownloadClick() {
-        if (current == null) {
+        if (current == null && currentXhs == null) {
             return;
         }
-        if (current.isAlbum() && selectionMode && selected.isEmpty()) {
+        boolean xhsAlbum = currentXhs != null && !currentXhsImageUrls.isEmpty();
+        if ((current != null && current.isAlbum() && current.album != null || xhsAlbum)
+                && selectionMode && selected.isEmpty()) {
             toast(getString(R.string.album_selected_none));
             return;
         }
@@ -706,7 +865,14 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     }
 
     private void startDownload() {
-        if (current == null || b == null) {
+        if (b == null) {
+            return;
+        }
+        if (current == null && currentXhs != null) {
+            startXhsDownload();
+            return;
+        }
+        if (current == null) {
             return;
         }
         List<DownloadCenter.Task> tasks = new ArrayList<>();
@@ -752,6 +918,93 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         }
         lastDownloadResult = null;
         beginDownloadTasks(tasks);
+    }
+
+    private void startXhsDownload() {
+        XhsWorkData data = currentXhs;
+        if (data == null) {
+            return;
+        }
+        List<DownloadCenter.Task> tasks = new ArrayList<>();
+        String folder = DownloadNamingPolicy.folderFor(PlatformType.XHS);
+        String title = data.title == null || data.title.trim().isEmpty()
+                ? (data.description == null ? "" : data.description.trim())
+                : data.title.trim();
+        String cover = data.coverUrl == null ? "" : data.coverUrl;
+        if (!currentXhsImageUrls.isEmpty()) {
+            List<UnifiedMediaItem> imageItems = new ArrayList<>();
+            for (UnifiedMediaItem item : data.mediaResources) {
+                if (item != null && "image".equals(item.mediaType)
+                        && item.url != null && !item.url.trim().isEmpty()
+                        && !containsItemUrl(imageItems, item.url)) {
+                    imageItems.add(item);
+                }
+            }
+            List<Integer> indexes = new ArrayList<>();
+            if (selectionMode) {
+                indexes.addAll(selected);
+            } else {
+                for (int i = 0; i < currentXhsImageUrls.size(); i++) {
+                    indexes.add(i);
+                }
+            }
+            for (int index : indexes) {
+                if (index < 0 || index >= currentXhsImageUrls.size()) {
+                    continue;
+                }
+                String mediaUrl = currentXhsImageUrls.get(index);
+                String imageExt = DownloadNamingPolicy.resolveExtension(mediaUrl, ".jpg");
+                tasks.add(new DownloadCenter.Task(mediaUrl,
+                        DownloadNamingPolicy.generateCandidate(imageExt),
+                        cover, title, DownloadCenter.Kind.IMAGE, PlatformType.XHS,
+                        imageExt, folder));
+                if (index < imageItems.size()) {
+                    String liveUrl = imageItems.get(index).liveVideoUrl;
+                    if (liveUrl != null && !liveUrl.trim().isEmpty()) {
+                        String liveExt = DownloadNamingPolicy.resolveExtension(liveUrl, ".mp4");
+                        tasks.add(new DownloadCenter.Task(liveUrl,
+                                DownloadNamingPolicy.generateCandidate(liveExt),
+                                cover, title, DownloadCenter.Kind.VIDEO, PlatformType.XHS,
+                                liveExt, folder));
+                    }
+                }
+            }
+        } else {
+            String videoUrl = data.videoUrl == null ? "" : data.videoUrl.trim();
+            if (videoUrl.isEmpty()) {
+                for (UnifiedMediaItem item : data.mediaResources) {
+                    if (item != null && "video".equals(item.mediaType)
+                            && item.url != null && !item.url.trim().isEmpty()) {
+                        videoUrl = item.url.trim();
+                        break;
+                    }
+                }
+            }
+            if (videoUrl.isEmpty()) {
+                toast(getString(R.string.no_link));
+                return;
+            }
+            String videoExt = DownloadNamingPolicy.resolveExtension(videoUrl, ".mp4");
+            tasks.add(new DownloadCenter.Task(videoUrl,
+                    DownloadNamingPolicy.generateCandidate(videoExt),
+                    cover, title, DownloadCenter.Kind.VIDEO, PlatformType.XHS,
+                    videoExt, folder));
+        }
+        if (tasks.isEmpty()) {
+            toast(getString(R.string.no_link));
+            return;
+        }
+        lastDownloadResult = null;
+        beginDownloadTasks(tasks);
+    }
+
+    private static boolean containsItemUrl(List<UnifiedMediaItem> items, String url) {
+        for (UnifiedMediaItem item : items) {
+            if (item != null && url.equals(item.url)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Quality selectedQuality() {
@@ -894,10 +1147,35 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     // ---- 复制与预览 ----
 
     private void copyCaption() {
-        if (current == null) {
+        if (current == null && currentXhs == null) {
             return;
         }
-        String text = CaptionUtils.forCopy(current.desc);
+        String text;
+        if (currentXhs != null) {
+            StringBuilder caption = new StringBuilder();
+            String title = currentXhs.title == null ? "" : currentXhs.title.trim();
+            String body = currentXhs.description == null ? "" : currentXhs.description.trim();
+            if (!title.isEmpty()) {
+                caption.append(title);
+            }
+            if (!body.isEmpty() && !body.equals(title)) {
+                if (caption.length() > 0) {
+                    caption.append('\n');
+                }
+                caption.append(body);
+            }
+            for (String tag : currentXhs.tags) {
+                if (tag != null && !tag.trim().isEmpty()) {
+                    if (caption.length() > 0) {
+                        caption.append(' ');
+                    }
+                    caption.append('#').append(tag.trim());
+                }
+            }
+            text = caption.toString();
+        } else {
+            text = CaptionUtils.forCopy(current.desc);
+        }
         if (text.isEmpty()) {
             toast(getString(R.string.caption_empty));
             return;
@@ -905,40 +1183,57 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         ClipboardManager manager = (ClipboardManager) requireContext()
                 .getSystemService(Context.CLIPBOARD_SERVICE);
         if (manager != null) {
-            manager.setPrimaryClip(ClipData.newPlainText("douyin-caption", text));
+            manager.setPrimaryClip(ClipData.newPlainText(
+                    currentXhs != null ? "xhs-caption" : "douyin-caption", text));
             toast(getString(R.string.caption_copied));
         }
     }
 
     private void copyLink() {
-        if (current == null) {
+        if (current == null && currentXhs == null) {
             return;
         }
         String url;
-        if (current.isAlbum() && current.album != null && !current.album.urls.isEmpty()) {
+        if (currentXhs != null) {
+            if (!currentXhsImageUrls.isEmpty()) {
+                url = currentXhsImageUrls.get(0);
+            } else {
+                url = currentXhs.videoUrl;
+            }
+        } else if (current.isAlbum() && current.album != null && !current.album.urls.isEmpty()) {
             url = current.album.urls.get(0);
         } else {
             Quality quality = selectedQuality();
             url = quality == null ? null : quality.url;
         }
-        if (url == null) {
+        if (url == null || url.trim().isEmpty()) {
             toast(getString(R.string.no_link));
             return;
         }
         ClipboardManager manager = (ClipboardManager) requireContext()
                 .getSystemService(Context.CLIPBOARD_SERVICE);
         if (manager != null) {
-            manager.setPrimaryClip(ClipData.newPlainText("douyin", url));
+            manager.setPrimaryClip(ClipData.newPlainText(
+                    currentXhs != null ? "xhs" : "douyin", url));
             toast(getString(R.string.copied));
         }
     }
 
     private void openImagePreview(int initialIndex) {
-        if (current == null || !current.isAlbum() || current.album == null
-                || current.album.urls.isEmpty() || !isAdded()) {
+        if (!isAdded()) {
             return;
         }
-        ArrayList<String> urls = new ArrayList<>(current.album.displayUrls());
+        List<String> displayUrls = null;
+        if (currentXhs != null && !currentXhsImageUrls.isEmpty()) {
+            displayUrls = currentXhsImageUrls;
+        } else if (current != null && current.isAlbum() && current.album != null
+                && !current.album.urls.isEmpty()) {
+            displayUrls = current.album.displayUrls();
+        }
+        if (displayUrls == null || displayUrls.isEmpty()) {
+            return;
+        }
+        ArrayList<String> urls = new ArrayList<>(displayUrls);
         int safeIndex = Math.max(0, Math.min(initialIndex, urls.size() - 1));
         ImagePreviewDialogFragment preview =
                 ImagePreviewDialogFragment.newInstance(urls, safeIndex);
@@ -962,13 +1257,35 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
     }
 
     private void downloadPreviewImage(String url, int index) {
+        List<DownloadCenter.Task> tasks = new ArrayList<>();
+        if (currentXhs != null) {
+            String folder = DownloadNamingPolicy.folderFor(PlatformType.XHS);
+            String title = currentXhs.title == null || currentXhs.title.trim().isEmpty()
+                    ? (currentXhs.description == null ? "" : currentXhs.description.trim())
+                    : currentXhs.title.trim();
+            String cover = currentXhs.coverUrl == null ? "" : currentXhs.coverUrl;
+            String imageExt = DownloadNamingPolicy.resolveExtension(url, ".jpg");
+            tasks.add(new DownloadCenter.Task(url,
+                    DownloadNamingPolicy.generateCandidate(imageExt), cover, title,
+                    DownloadCenter.Kind.IMAGE, PlatformType.XHS, imageExt, folder));
+            for (UnifiedMediaItem item : currentXhs.mediaResources) {
+                if (item != null && "image".equals(item.mediaType) && url.equals(item.url)
+                        && item.liveVideoUrl != null && !item.liveVideoUrl.trim().isEmpty()) {
+                    String liveExt = DownloadNamingPolicy.resolveExtension(item.liveVideoUrl, ".mp4");
+                    tasks.add(new DownloadCenter.Task(item.liveVideoUrl,
+                            DownloadNamingPolicy.generateCandidate(liveExt), cover, title,
+                            DownloadCenter.Kind.VIDEO, PlatformType.XHS, liveExt, folder));
+                    break;
+                }
+            }
+            lastDownloadResult = null;
+            beginDownloadTasks(tasks);
+            return;
+        }
         String name = Fmt.fileName(current == null ? "" : current.desc, "douyin_image");
         String title = current == null || current.desc == null || current.desc.trim().isEmpty()
                 ? name : current.desc.trim();
         String cover = current == null ? "" : current.coverUrl;
-        String fileBaseName = name + "_single";
-
-        List<DownloadCenter.Task> tasks = new ArrayList<>();
         String imageExt = DownloadNamingPolicy.resolveExtension(url, ".jpg");
         tasks.add(new DownloadCenter.Task(url,
                 DownloadNamingPolicy.generateCandidate(imageExt), cover, title,

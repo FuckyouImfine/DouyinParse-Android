@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.douyinparse.app.R;
+import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.databinding.ItemHistoryGroupBinding;
 import com.douyinparse.app.databinding.ItemHistoryHeaderBinding;
 import com.douyinparse.app.databinding.ItemHistoryRowBinding;
@@ -172,19 +173,27 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             String title = record.title == null || record.title.isEmpty() ? "无文案" : record.title;
             rowBinding.historyTitle.setText(title);
 
+            boolean xhs = PlatformType.XHS.id.equals(record.platform);
             String typeText = record.isAlbum()
                     ? context.getString(R.string.type_album)
                     : context.getString(R.string.type_video);
-            rowBinding.historyType.setText(typeText);
+            rowBinding.historyType.setText((xhs ? "小红书" : "抖音") + " · " + typeText);
 
-            String metaType = record.isAlbum()
-                    ? context.getString(R.string.history_type_album, Math.max(record.imageCount, 0))
-                    : (record.quality == null || record.quality.isEmpty()
-                    ? context.getString(R.string.history_unknown_quality) : record.quality);
+            String metaType;
+            if (record.isAlbum()) {
+                metaType = context.getString(R.string.history_type_album,
+                        Math.max(record.imageCount, 0));
+            } else if (xhs && (record.quality == null || record.quality.isEmpty())) {
+                metaType = context.getString(R.string.type_video);
+            } else {
+                metaType = record.quality == null || record.quality.isEmpty()
+                        ? context.getString(R.string.history_unknown_quality) : record.quality;
+            }
             String time = showDate
                     ? dateFormat.format(new Date(record.time))
                     : timeFormat.format(new Date(record.time));
-            String author = record.author == null || record.author.isEmpty() ? "抖音用户" : record.author;
+            String author = record.author == null || record.author.isEmpty()
+                    ? (xhs ? "小红书用户" : "抖音用户") : record.author;
             rowBinding.historyMeta.setText(author + " · " + metaType + " · " + time);
 
             rowBinding.historyThumb.setImageDrawable(null);
