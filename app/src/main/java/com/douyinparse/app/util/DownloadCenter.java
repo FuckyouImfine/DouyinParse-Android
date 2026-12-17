@@ -189,6 +189,7 @@ public class DownloadCenter {
 
     private final Context appContext;
     private final OkHttpClient http;
+    private volatile HopExecutor hopExecutor;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -205,6 +206,13 @@ public class DownloadCenter {
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .build();
+        this.hopExecutor = request -> this.http.newCall(request).execute();
+    }
+
+    /** 仅测试使用：注入单跳执行器，避免真实网络；传 null 恢复默认 OkHttp。 */
+    void setHopExecutorForTest(HopExecutor executor) {
+        this.hopExecutor = executor == null
+                ? request -> this.http.newCall(request).execute() : executor;
     }
 
     public static synchronized DownloadCenter get(Context context) {
@@ -427,7 +435,7 @@ public class DownloadCenter {
     }
 
     private Stream openStream(TaskState item) throws IOException {
-        return openStream(item, request -> http.newCall(request).execute());
+        return openStream(item, hopExecutor);
     }
 
     static Stream openStream(TaskState item, HopExecutor executor) throws IOException {
