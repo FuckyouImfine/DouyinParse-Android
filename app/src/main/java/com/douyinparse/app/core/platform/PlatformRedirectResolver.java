@@ -2,6 +2,8 @@ package com.douyinparse.app.core.platform;
 
 import androidx.annotation.Nullable;
 
+import com.douyinparse.app.core.UnifiedUserAgent;
+
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -64,14 +66,18 @@ public final class PlatformRedirectResolver {
         @Nullable
         @Override
         public Hop fetch(String url) throws IOException {
-            Request request = new Request.Builder()
-                    .url(url)
-                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
-                    .get()
-                    .build();
+            Request request = buildRequest(url);
             try (Response response = client.newCall(request).execute()) {
                 return new Hop(response.code(), response.header("Location"));
             }
+        }
+
+        static Request buildRequest(String url) {
+            return new Request.Builder()
+                    .url(url)
+                    .header("User-Agent", UnifiedUserAgent.VALUE)
+                    .get()
+                    .build();
         }
     }
 

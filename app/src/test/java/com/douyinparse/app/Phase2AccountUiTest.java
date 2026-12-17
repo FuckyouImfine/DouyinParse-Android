@@ -23,6 +23,7 @@ import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.account.CookieSnapshot;
 import com.douyinparse.app.account.CookieStatus;
 import com.douyinparse.app.account.CookieValidationService;
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.ui.CookieCenterActivity;
 import com.douyinparse.app.ui.LoginCenterActivity;
@@ -441,8 +442,8 @@ public class Phase2AccountUiTest {
 
         WebSettings settings = web.getSettings();
         assertTrue(settings.getJavaScriptEnabled());
-        assertTrue("小红书登录页应使用桌面 UA: " + settings.getUserAgentString(),
-                settings.getUserAgentString().contains("Macintosh"));
+        assertEquals("小红书登录页应使用统一桌面 UA",
+                UnifiedUserAgent.VALUE, settings.getUserAgentString());
         assertEquals(View.VISIBLE, activity.findViewById(R.id.qr_loading).getVisibility());
         controller.close();
     }

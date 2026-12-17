@@ -1,5 +1,6 @@
 package com.douyinparse.app.xhs.network;
 
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformDetector;
 import com.douyinparse.app.core.platform.PlatformRouteResult;
 import com.douyinparse.app.core.platform.PlatformType;
@@ -19,15 +20,14 @@ import okhttp3.ResponseBody;
 
 /**
  * 小红书独立网络客户端：
- * - 独立 OkHttpClient、独立 UA/Referer，不读取抖音 Cookie；
+ * - 独立 OkHttpClient、统一 UA/独立 Referer，不读取抖音 Cookie；
  * - 手动逐跳重定向，每一跳重新校验为小红书官方域名；
  * - Cookie 仅发送给 xiaohongshu.com 主域，不支持跨平台或向未知域名泄漏；
  * - 使用公网地址 SafeDns，拒绝私有 IP 与 DNS rebinding 结果。
  */
 public final class XhsNetworkClient implements XhsPageFetcher {
 
-    public static final String UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+    public static final String UA = UnifiedUserAgent.VALUE;
     public static final String REFERER = "https://www.xiaohongshu.com/";
     public static final int MAX_REDIRECTS = 5;
 

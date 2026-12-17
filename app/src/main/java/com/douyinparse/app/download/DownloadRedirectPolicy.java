@@ -1,5 +1,6 @@
 package com.douyinparse.app.download;
 
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
 
 import java.io.IOException;
@@ -130,10 +131,7 @@ public final class DownloadRedirectPolicy {
     }
 
     public static String userAgent(PlatformType platform) {
-        if (platform == PlatformType.XHS) {
-            return "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36";
-        }
-        return com.douyinparse.app.core.DouyinApi.UA;
+        return UnifiedUserAgent.VALUE;
     }
 
     public static String referer(PlatformType platform) {

@@ -41,6 +41,7 @@ import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.account.CookieInputValidation;
 import com.douyinparse.app.account.PlatformCookieRepository;
 import com.douyinparse.app.account.WebLoginCookieBridge;
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.databinding.ActivityLoginBinding;
 import com.douyinparse.app.util.CookieMask;
@@ -100,12 +101,11 @@ public class LoginWebActivity extends AppCompatActivity {
                     + "c.getContext('2d').drawImage(i,0,0);"
                     + "return c.toDataURL('image/png');}catch(e){return '';}"
                     + "})();";
-    private static final String UA_DESKTOP =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/130.0.0.0 Safari/537.36";
+    private static final String UA_DESKTOP = UnifiedUserAgent.VALUE;
+    /** 短信登录页依赖移动版布局与页面行为，保留 Android Mobile 标识，Chrome 主版本与统一 UA 保持一致。 */
     private static final String UA_MOBILE =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/130.0.0.0 Mobile Safari/537.36";
+                    + "Chrome/159.0.0.0 Mobile Safari/537.36";
 
     private ActivityLoginBinding binding;
     private WebLoginCookieBridge bridge;

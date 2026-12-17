@@ -24,8 +24,7 @@ import okhttp3.ResponseBody;
  */
 public class DouyinApi {
 
-    public static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+    public static final String UA = UnifiedUserAgent.VALUE;
 
     private static final String DETAIL_API = "https://www.douyin.com/aweme/v1/web/aweme/detail/";
     private static final String POST_API = "https://www.douyin.com/aweme/v1/web/aweme/post/";

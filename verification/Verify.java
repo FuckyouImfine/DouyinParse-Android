@@ -1,5 +1,6 @@
 import com.douyinparse.app.core.Abogus;
 import com.douyinparse.app.core.Sm3;
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.UrlCodec;
 import com.douyinparse.app.core.Xbogus;
 
@@ -13,8 +14,7 @@ import java.util.Objects;
  */
 public class Verify {
 
-    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            + "(KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+    private static final String UA = UnifiedUserAgent.VALUE;
 
     public static void main(String[] args) {
         // 1) SM3 已知向量
@@ -78,8 +78,8 @@ public class Verify {
             "E7mhBdLkdD2kDDyh56KLfY3q6AuVYmQI0SVkMD2f3-DOqL39HMYh9exoIBGvXY8jwG/-IeEjy4hbT3ohrQ2y0Hwf9W0L/25ksDSkKl5Q5xSSs1X9eghgJ04qmkt5SMx2RvB-rOXmqhZHKRbp09oHmhK4b1dzFgf3qJLzOj==";
     private static final String EXPECTED_A2 =
             "djWqBfgkDDDThVWD56KLfY3q6AuVYmQI0SVkMD2f3-DOqL39HMYs9exoIBGvXY8jwG/-IeEjy4hbT3ohrQ2y0Hwf9W0L/25ksDSkKl5Q5xSSs1X9eghgJ04qmkt5SMx2RvB-rOXmqhZHKRbp09oHmhK4b1dzFgf3qJLzTj==";
-    private static final String EXPECTED_X1 = "DFSzswVYgn0ANapNtmWx-e9WX7jS";
-    private static final String EXPECTED_X2 = "DFSzswVYgn0ANapNtmWx-F9WX7jt";
+    private static final String EXPECTED_X1 = "DFSzswVYgn0ANHd6tmWx-e9WX7nB";
+    private static final String EXPECTED_X2 = "DFSzswVYgn0ANHd6tmWx-F9WX7nQ";
 
     private static void check(String name, String actual, String expected) {
         boolean ok = Objects.equals(actual, expected);

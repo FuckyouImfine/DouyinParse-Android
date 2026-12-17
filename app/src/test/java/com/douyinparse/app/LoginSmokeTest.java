@@ -17,6 +17,7 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.ui.LoginWebActivity;
 import com.douyinparse.app.util.Prefs;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -57,10 +58,10 @@ public class LoginSmokeTest {
                 activity.findViewById(R.id.qr_panel).getBackground());
         WebSettings settings = web.getSettings();
         String ua = settings.getUserAgentString();
-        if (ua != null && !ua.isEmpty()) {
-            assertTrue("扫码页应使用桌面版 Chrome UA，实际：" + ua, ua.contains("Windows NT"));
-            assertFalse("UA 不应带 WebView 标记", ua.contains("; wv"));
-        }
+        assertEquals("扫码页应使用统一桌面 UA", UnifiedUserAgent.VALUE, ua);
+        assertTrue("统一 UA 应为 Windows Chrome 159", ua.contains("Windows NT")
+                && ua.contains("Chrome/159.0.0.0"));
+        assertFalse("UA 不应带 WebView 标记", ua.contains("; wv"));
 
         String url = Shadows.shadowOf(web).getLastLoadedUrl();
         assertNotNull("应加载登录页", url);
@@ -83,6 +84,8 @@ public class LoginSmokeTest {
         WebView web = activity.findViewById(R.id.login_web);
         String ua = web.getSettings().getUserAgentString();
         assertTrue("短信登录应使用手机版 UA，实际：" + ua, ua.contains("Mobile"));
+        assertTrue("短信登录移动 UA 的 Chrome 主版本应与统一 UA 一致，实际：" + ua,
+                ua.contains("Chrome/159.0.0.0"));
         assertEquals("短信模式不应显示二维码面板", View.GONE,
                 activity.findViewById(R.id.qr_panel).getVisibility());
         assertEquals("短信模式应显示网页", 1f, web.getAlpha(), 0.01f);

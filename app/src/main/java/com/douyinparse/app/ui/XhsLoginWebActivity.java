@@ -37,6 +37,7 @@ import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.account.CookieInputValidation;
 import com.douyinparse.app.account.PlatformCookieRepository;
 import com.douyinparse.app.account.WebLoginCookieBridge;
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.databinding.ActivityXhsLoginBinding;
 import com.douyinparse.app.databinding.DialogImportCookieBinding;
@@ -59,9 +60,7 @@ public class XhsLoginWebActivity extends AppCompatActivity {
     private static final String LOGIN_URL = "https://www.xiaohongshu.com/login";
     private static final long POLL_INTERVAL_MS = 1200L;
     private static final long QR_TIMEOUT_MS = 9000L;
-    private static final String UA_DESKTOP =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
-                    + "(KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36";
+    private static final String UA_DESKTOP = UnifiedUserAgent.VALUE;
 
     /**
      * 读取登录页 DOM：提取二维码图片 data URL 与失效 / 已扫码状态。
