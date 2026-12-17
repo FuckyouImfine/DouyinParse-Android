@@ -167,7 +167,7 @@ public class LoginWebActivity extends AppCompatActivity {
             }
             return false;
         });
-        binding.loginRetry.setOnClickListener(v -> reload());
+        binding.loginRetry.setOnClickListener(v -> clearSessionThenReload());
         binding.btnLoginManual.setOnClickListener(v -> showManualDialog());
         binding.qrRefresh.setOnClickListener(v -> {
             lastQrData = null;
@@ -283,8 +283,15 @@ public class LoginWebActivity extends AppCompatActivity {
             if (binding == null || isFinishing() || isDestroyed()) {
                 return;
             }
-            if (result.flushSkipped || !result.isCompleteSuccess()) {
-                Log.w("LoginWeb", "cookie cleanup incomplete: state=" + result.diagnostic);
+            if (!result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie cleanup incomplete: status=" + result.status
+                        + " state=" + result.diagnostic);
+                loadError = "COOKIE_CLEANUP_" + result.status.name();
+                binding.loginProgress.setVisibility(View.GONE);
+                binding.loginStatus.setText(getString(R.string.login_status_cleanup_failed,
+                        result.status.name()));
+                toast(R.string.login_reset_incomplete);
+                return;
             }
             binding.loginWeb.clearCache(true);
             binding.loginWeb.clearHistory();
@@ -550,8 +557,11 @@ public class LoginWebActivity extends AppCompatActivity {
             if (binding == null || isFinishing() || isDestroyed()) {
                 return;
             }
-            if (result.flushSkipped || !result.isCompleteSuccess()) {
-                Log.w("LoginWeb", "cookie reset incomplete: state=" + result.diagnostic);
+            if (!result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie reset incomplete: status=" + result.status
+                        + " state=" + result.diagnostic);
+                toast(R.string.login_reset_incomplete);
+                return;
             }
             toast(R.string.login_reset_done);
             saved = false;

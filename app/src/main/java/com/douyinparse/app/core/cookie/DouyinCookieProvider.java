@@ -43,15 +43,21 @@ public final class DouyinCookieProvider implements PlatformCookieProvider {
         }
     }
 
-    public static final long COOKIE_CLEANUP_TIMEOUT_MS = 3000L;
+    public static final long COOKIE_CLEANUP_TIMEOUT_MS = 8000L;
 
     public interface CleanupCallback {
         void onComplete(WebViewCookieCleanupSession.Result result);
     }
 
+    /** 读取指定 URL 下可见的 Cookie 文本，便于单测注入不同 Path 的 Cookie 视图。 */
+    interface CookieSnapshot {
+        String getCookie(String url);
+    }
+
     private static final String[] WEBVIEW_HOSTS = {
             "douyin.com", "www.douyin.com", "m.douyin.com", "v.douyin.com",
-            "iesdouyin.com", "www.iesdouyin.com", "passport.douyin.com", "sso.douyin.com"
+            "passport.douyin.com", "sso.douyin.com",
+            "iesdouyin.com", "www.iesdouyin.com"
     };
 
     private static final String[] KNOWN_COOKIE_NAMES = {
@@ -62,6 +68,9 @@ public final class DouyinCookieProvider implements PlatformCookieProvider {
             "__ac_nonce", "__ac_signature"
     };
 
+    /** 除根路径外，抖音页面可能写入 Cookie 的平台路径；仅对实际发现的 Cookie 名生成删除条目。 */
+    private static final String[] NESTED_PATHS = {"/passport/", "/web/", "/aweme/"};
+
     /**
      * 仅清理抖音相关域名/子域/Path 的 WebView Cookie（不使用全局 removeAllCookies）。
      * 等待所有 setCookie 回调完成或有限超时后才 flush；超时则跳过 flush 并返回失败诊断，
@@ -69,27 +78,42 @@ public final class DouyinCookieProvider implements PlatformCookieProvider {
      */
     public void clearWebViewSession(CleanupCallback callback) {
         Handler main = new Handler(Looper.getMainLooper());
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post(() -> startClearWebViewSession(callback, main));
+            return;
+        }
+        startClearWebViewSession(callback, main);
+    }
+
+    private void startClearWebViewSession(CleanupCallback callback, Handler main) {
         CookieManager manager;
         try {
             manager = CookieManager.getInstance();
         } catch (RuntimeException e) {
             deliver(callback, new WebViewCookieCleanupSession.Result(
-                    0, 0, 0, 0, 0, true, false, true, false,
+                    WebViewCookieCleanupSession.Status.UNAVAILABLE,
+                    0, 0, 0, 0, 0, false, false, true, false,
                     "COOKIE_MANAGER_UNAVAILABLE: " + e.getClass().getSimpleName()));
             return;
         }
 
-        List<WebViewCookieCleanupSession.Entry> entries = buildEntries(manager);
+        List<WebViewCookieCleanupSession.Entry> entries = buildEntries(url -> {
+            try {
+                return manager.getCookie(url);
+            } catch (RuntimeException e) {
+                return null;
+            }
+        });
         AtomicBoolean callbackDelivered = new AtomicBoolean(false);
         final Runnable[] timeoutRef = new Runnable[1];
-        WebViewCookieCleanupSession.Listener listener = result -> {
+        WebViewCookieCleanupSession.Listener listener = result -> main.post(() -> {
             if (callbackDelivered.compareAndSet(false, true)) {
                 if (timeoutRef[0] != null) {
                     main.removeCallbacks(timeoutRef[0]);
                 }
                 deliver(callback, result);
             }
-        };
+        });
         WebViewCookieCleanupSession session = new WebViewCookieCleanupSession(
                 new WebViewCookieCleanupSession.Sink() {
                     @Override
@@ -109,44 +133,88 @@ public final class DouyinCookieProvider implements PlatformCookieProvider {
         session.start(entries);
     }
 
-    private static List<WebViewCookieCleanupSession.Entry> buildEntries(CookieManager manager) {
+    static List<WebViewCookieCleanupSession.Entry> buildEntries(CookieSnapshot snapshot) {
         List<WebViewCookieCleanupSession.Entry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Set<String> known = new LinkedHashSet<>(Arrays.asList(KNOWN_COOKIE_NAMES));
         for (String host : WEBVIEW_HOSTS) {
-            String url = "https://" + host + "/";
-            Set<String> names = new LinkedHashSet<>(known);
-            try {
-                String existing = manager.getCookie(url);
-                if (existing != null) {
-                    for (String part : existing.split(";")) {
-                        int eq = part.indexOf('=');
-                        if (eq > 0) {
-                            String name = part.substring(0, eq).trim();
-                            if (!name.isEmpty()) {
-                                names.add(name);
-                            }
+            String base = "https://" + host;
+            Set<String> rootNames = new LinkedHashSet<>(known);
+            rootNames.addAll(parseCookieNames(safeGet(snapshot, base + "/")));
+            for (String name : rootNames) {
+                addEntry(entries, seen, base + "/", deletion(name, "/", null));
+                String domain = canonicalDomainFor(host);
+                if (domain != null) {
+                    addEntry(entries, seen, base + "/", deletion(name, "/", domain));
+                }
+            }
+            for (String nested : NESTED_PATHS) {
+                Set<String> nestedNames = parseCookieNames(safeGet(snapshot, base + nested));
+                nestedNames.removeAll(rootNames);
+                if (nestedNames.isEmpty()) {
+                    continue;
+                }
+                String pathWithoutSlash = nested.substring(0, nested.length() - 1);
+                String[] paths = {pathWithoutSlash, nested};
+                for (String name : nestedNames) {
+                    for (String path : paths) {
+                        addEntry(entries, seen, base + nested, deletion(name, path, null));
+                        String domain = canonicalDomainFor(host);
+                        if (domain != null) {
+                            addEntry(entries, seen, base + nested, deletion(name, path, domain));
                         }
                     }
-                }
-            } catch (RuntimeException ignored) {
-                // 读取旧 Cookie 名称失败时仍清理已知登录 Cookie 名。
-            }
-            String domain = null;
-            if (host.equals("douyin.com") || host.endsWith(".douyin.com")) {
-                domain = ".douyin.com";
-            } else if (host.equals("iesdouyin.com") || host.endsWith(".iesdouyin.com")) {
-                domain = ".iesdouyin.com";
-            }
-            for (String name : names) {
-                addEntry(entries, seen, url, name + "=; Path=/; Max-Age=0");
-                if (domain != null) {
-                    addEntry(entries, seen, url,
-                            name + "=; Path=/; Domain=" + domain + "; Max-Age=0");
                 }
             }
         }
         return entries;
+    }
+
+    private static String safeGet(CookieSnapshot snapshot, String url) {
+        if (snapshot == null) {
+            return null;
+        }
+        try {
+            return snapshot.getCookie(url);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static Set<String> parseCookieNames(String cookieHeader) {
+        Set<String> names = new LinkedHashSet<>();
+        if (cookieHeader == null) {
+            return names;
+        }
+        for (String part : cookieHeader.split(";")) {
+            int eq = part.indexOf('=');
+            if (eq > 0) {
+                String name = part.substring(0, eq).trim();
+                if (!name.isEmpty()) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
+    }
+
+    private static String canonicalDomainFor(String host) {
+        if ("douyin.com".equals(host)) {
+            return ".douyin.com";
+        }
+        if ("iesdouyin.com".equals(host)) {
+            return ".iesdouyin.com";
+        }
+        return null;
+    }
+
+    private static String deletion(String name, String path, String domain) {
+        StringBuilder out = new StringBuilder(name).append("=; Path=").append(path);
+        if (domain != null) {
+            out.append("; Domain=").append(domain);
+        }
+        out.append("; Max-Age=0; Secure");
+        return out.toString();
     }
 
     private static void addEntry(List<WebViewCookieCleanupSession.Entry> entries, Set<String> seen,
@@ -158,7 +226,11 @@ public final class DouyinCookieProvider implements PlatformCookieProvider {
 
     private static void deliver(CleanupCallback callback, WebViewCookieCleanupSession.Result result) {
         if (callback != null) {
-            callback.onComplete(result);
+            try {
+                callback.onComplete(result);
+            } catch (RuntimeException ignored) {
+                // 回调异常不能破坏清理状态机或主线程消息循环。
+            }
         }
     }
 }

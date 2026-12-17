@@ -9,9 +9,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * - setCookie 是异步 API，必须等待全部 ValueCallback 完成后才能 flush；
  * - 超时时跳过 flush，明确标记 flushSkipped，绝不报告完全成功；
  * - 超时后的迟到回调不得改变最终结果，只记录 lateCallbacks；
- * - 重复回调只计数，不重复扣减 pending；返回 false 或抛异常计入 failures。
+ * - 重复回调只计数，不重复扣减 pending；返回 false 或抛异常计入 failures/exceptions；
+ * - 一旦进入 flush 阶段即先占位 finished，避免超时与 flush 并发时交付矛盾结果。
  */
 public final class WebViewCookieCleanupSession {
+
+    public enum Status {
+        COMPLETED,
+        PARTIAL_FAILURE,
+        TIMEOUT,
+        FLUSH_FAILED,
+        UNAVAILABLE
+    }
 
     public interface Sink {
         void setCookie(String url, String value, Callback callback);
@@ -38,6 +47,7 @@ public final class WebViewCookieCleanupSession {
     }
 
     public static final class Result {
+        public final Status status;
         public final int attempted;
         public final int completed;
         public final int failures;
@@ -49,9 +59,10 @@ public final class WebViewCookieCleanupSession {
         public final boolean flushFailed;
         public final String diagnostic;
 
-        Result(int attempted, int completed, int failures, int exceptions, int lateCallbacks,
-               boolean timedOut, boolean flushPerformed, boolean flushSkipped, boolean flushFailed,
-               String diagnostic) {
+        Result(Status status, int attempted, int completed, int failures, int exceptions,
+               int lateCallbacks, boolean timedOut, boolean flushPerformed, boolean flushSkipped,
+               boolean flushFailed, String diagnostic) {
+            this.status = status == null ? Status.PARTIAL_FAILURE : status;
             this.attempted = attempted;
             this.completed = completed;
             this.failures = failures;
@@ -65,7 +76,8 @@ public final class WebViewCookieCleanupSession {
         }
 
         public boolean isCompleteSuccess() {
-            return !timedOut && flushPerformed && !flushSkipped && !flushFailed
+            return status == Status.COMPLETED
+                    && !timedOut && flushPerformed && !flushSkipped && !flushFailed
                     && failures == 0 && exceptions == 0;
         }
     }
@@ -165,7 +177,7 @@ public final class WebViewCookieCleanupSession {
                 return;
             }
             finished = true;
-            result = snapshot(true, false, true, false,
+            result = snapshot(Status.TIMEOUT, true, false, true, false,
                     "COOKIE_CLEANUP_TIMEOUT: pendingCallbacks=" + Math.max(0, pending)
                             + " flushSkipped=true");
         }
@@ -173,6 +185,13 @@ public final class WebViewCookieCleanupSession {
     }
 
     private void finishComplete() {
+        // 先占位 finished：flush 一旦开始，超时回调不得再交付“已跳过 flush”的矛盾结果。
+        synchronized (lock) {
+            if (finished) {
+                return;
+            }
+            finished = true;
+        }
         boolean flushFailed = false;
         try {
             sink.flush();
@@ -181,27 +200,36 @@ public final class WebViewCookieCleanupSession {
         }
         Result result;
         synchronized (lock) {
-            if (finished) {
-                return;
+            Status status;
+            String diagnostic;
+            if (flushFailed) {
+                status = Status.FLUSH_FAILED;
+                diagnostic = "COOKIE_FLUSH_EXCEPTION";
+            } else if (failures > 0 || exceptions > 0) {
+                status = Status.PARTIAL_FAILURE;
+                diagnostic = "COOKIE_CLEANUP_PARTIAL_FAILURE";
+            } else {
+                status = Status.COMPLETED;
+                diagnostic = "COOKIE_CLEANUP_COMPLETED";
             }
-            finished = true;
-            result = snapshot(false, true, false, flushFailed,
-                    flushFailed ? "COOKIE_FLUSH_EXCEPTION"
-                            : failures > 0 || exceptions > 0
-                            ? "COOKIE_CLEANUP_PARTIAL_FAILURE" : "COOKIE_CLEANUP_COMPLETED");
+            result = snapshot(status, false, true, false, flushFailed, diagnostic);
         }
         notifyListener(result);
     }
 
-    private Result snapshot(boolean timedOut, boolean flushPerformed, boolean flushSkipped,
-                            boolean flushFailed, String diagnostic) {
-        return new Result(attempted, completed, failures, exceptions, lateCallbacks,
+    private Result snapshot(Status status, boolean timedOut, boolean flushPerformed,
+                            boolean flushSkipped, boolean flushFailed, String diagnostic) {
+        return new Result(status, attempted, completed, failures, exceptions, lateCallbacks,
                 timedOut, flushPerformed, flushSkipped, flushFailed, diagnostic);
     }
 
     private void notifyListener(Result result) {
         if (listener != null) {
-            listener.onFinished(result);
+            try {
+                listener.onFinished(result);
+            } catch (RuntimeException ignored) {
+                // 监听器异常不得破坏状态机或调用方线程。
+            }
         }
     }
 }

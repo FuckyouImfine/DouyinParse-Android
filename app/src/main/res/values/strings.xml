@@ -147,6 +147,8 @@
     <string name="login_qr_refresh">刷新二维码</string>
     <string name="login_reset">清除网页登录状态</string>
     <string name="login_reset_done">网页登录状态已清除</string>
+    <string name="login_reset_incomplete">网页登录状态清理未完成，请重试</string>
+    <string name="login_status_cleanup_failed">登录状态清理未完成（%1$s），请点击重试</string>
     <string name="login_manual_title">手动粘贴 Cookie</string>
     <string name="login_manual_hint">粘贴包含 sessionid 的整段 Cookie；内容较长时输入框内可上下滚动。</string>
     <string name="login_manual_action">保存</string>
