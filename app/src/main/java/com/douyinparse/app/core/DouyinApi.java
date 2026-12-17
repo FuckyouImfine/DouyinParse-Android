@@ -75,6 +75,7 @@ public class DouyinApi {
 
     public DouyinApi() {
         http = new OkHttpClient.Builder()
+                .dns(new com.douyinparse.app.core.security.NetworkAddressPolicy.SafeDns())
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(25, TimeUnit.SECONDS)
                 .writeTimeout(25, TimeUnit.SECONDS)

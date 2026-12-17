@@ -111,6 +111,9 @@ public final class NetworkAddressPolicy {
         if (a0 == 203 && a1 == 0 && a2 == 113) {
             return false;
         }
+        if (a0 == 192 && a1 == 88 && a2 == 99) {
+            return false; // 192.88.99.0/24 已废弃的 6to4 中继任播地址
+        }
         // 224.0.0.0/4 组播 + 240.0.0.0/4 保留 + 广播
         return a0 < 224;
     }
@@ -118,7 +121,9 @@ public final class NetworkAddressPolicy {
     private static boolean isPublicIpv6(byte[] b) {
         int first = b[0] & 0xff;
         int second = b[1] & 0xff;
-        // ::/128, ::1/128 已由 InetAddress 判断，这里再显式兜底
+        int third = b[2] & 0xff;
+        int fourth = b[3] & 0xff;
+        // ::/128, ::1/128, ::/96（IPv4-compatible）已由 InetAddress 判断，这里再显式兜底
         boolean allZeroPrefix = true;
         for (int i = 0; i < 10; i++) {
             if (b[i] != 0) {
@@ -127,6 +132,35 @@ public final class NetworkAddressPolicy {
             }
         }
         if (allZeroPrefix && b[10] == 0 && b[11] == 0) {
+            return false;
+        }
+        // 64:ff9b::/96（NAT64 well-known）与 64:ff9b:1::/48（本地 NAT64）
+        if (first == 0x00 && second == 0x64 && third == 0xff && fourth == 0x9b) {
+            return false;
+        }
+        // 100::/64 仅用于丢弃的保留前缀
+        if (first == 0x01 && second == 0x00 && isZeroRange(b, 2, 8)) {
+            return false;
+        }
+        // 2001::/32 Teredo、2001:2::/48 基准测试、2001:10::/28 / 2001:20::/28 ORCHID
+        if (first == 0x20 && second == 0x01) {
+            if (third == 0x00 && fourth == 0x00) {
+                return false; // 2001::/32 Teredo
+            }
+            if (third == 0x00 && fourth == 0x02 && b[4] == 0 && b[5] == 0) {
+                return false; // 2001:2::/48 benchmark
+            }
+            if (third == 0x00 && (fourth == 0x10 || fourth == 0x20)
+                    && (b[4] & 0xf0) == 0) {
+                return false; // 2001:10::/28 / 2001:20::/28 ORCHID
+            }
+        }
+        // 2002::/16 6to4（可内嵌 IPv4，含私网/回环）
+        if (first == 0x20 && second == 0x02) {
+            return false;
+        }
+        // 3fff::/20 文档地址
+        if (first == 0x3f && second == 0xff && (third & 0xf0) == 0) {
             return false;
         }
         if ((first & 0xfe) == 0xfc) {
@@ -142,8 +176,17 @@ public final class NetworkAddressPolicy {
             return false; // multicast
         }
         // 2001:db8::/32 documentation
-        if (first == 0x20 && second == 0x01 && (b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8) {
+        if (first == 0x20 && second == 0x01 && third == 0x0d && fourth == 0xb8) {
             return false;
+        }
+        return true;
+    }
+
+    private static boolean isZeroRange(byte[] bytes, int from, int toExclusive) {
+        for (int i = from; i < toExclusive; i++) {
+            if (bytes[i] != 0) {
+                return false;
+            }
         }
         return true;
     }

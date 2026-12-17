@@ -5,8 +5,11 @@ import com.douyinparse.app.core.platform.PlatformRouteResult;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,6 +30,15 @@ public final class UrlValidationPolicy {
                     + "(?:/[" + URL_CHARS + "]*)?)");
     private static final String TRAILING_PUNCTUATION =
             ".,;:!?，。；：！？、）】》」』)]}\"'…";
+
+    /**
+     * 已确认支持 HTTPS 的平台自有域名：App 禁止全局明文 HTTP，但分享文案/短链常见 http:// 形态。
+     * 对这些精确白名单域名在解析前升级为 https，既满足 usesCleartextTraffic=false，也不放宽最终域名校验。
+     */
+    private static final Set<String> HTTPS_UPGRADE_HOSTS = new HashSet<>(Arrays.asList(
+            "douyin.com", "www.douyin.com", "m.douyin.com", "v.douyin.com",
+            "iesdouyin.com", "www.iesdouyin.com",
+            "xiaohongshu.com", "www.xiaohongshu.com", "xhslink.com", "xhslink.cn"));
 
     private UrlValidationPolicy() {
     }
@@ -163,6 +175,15 @@ public final class UrlValidationPolicy {
             return fail(PlatformRouteResult.Error.USERINFO_NOT_ALLOWED, candidate, null, null, -1);
         }
 
+        // 仅对白名单平台域名做 http -> https 升级；其他 http 目标仍由后续平台白名单/下载策略拒绝。
+        if ("http".equals(scheme)) {
+            String upgradeHost = uri.getHost();
+            if (upgradeHost != null
+                    && HTTPS_UPGRADE_HOSTS.contains(upgradeHost.toLowerCase(Locale.ROOT))) {
+                return validateSingle(upgradeToHttps(uri, upgradeHost));
+            }
+        }
+
         int port = uri.getPort();
         if (port != -1) {
             boolean validPort = ("http".equals(scheme) && port == 80)
@@ -183,6 +204,24 @@ public final class UrlValidationPolicy {
             return fail(PlatformRouteResult.Error.INVALID_URL, candidate, null, null, port);
         }
         return new Result(PlatformRouteResult.Error.OK, candidate, withScheme, host, port);
+    }
+
+    private static String upgradeToHttps(URI uri, String host) {
+        StringBuilder out = new StringBuilder("https://").append(host.toLowerCase(Locale.ROOT));
+        int port = uri.getPort();
+        if (port != -1 && port != 80) {
+            out.append(':').append(port);
+        }
+        if (uri.getRawPath() != null) {
+            out.append(uri.getRawPath());
+        }
+        if (uri.getRawQuery() != null) {
+            out.append('?').append(uri.getRawQuery());
+        }
+        if (uri.getRawFragment() != null) {
+            out.append('#').append(uri.getRawFragment());
+        }
+        return out.toString();
     }
 
     private static Result fail(PlatformRouteResult.Error error, String candidate,
