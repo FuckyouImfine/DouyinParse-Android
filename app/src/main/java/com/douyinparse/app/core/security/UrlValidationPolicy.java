@@ -100,28 +100,29 @@ public final class UrlValidationPolicy {
         }
         String lower = candidate.toLowerCase(Locale.ROOT);
         int first = lower.indexOf("://");
-        if (first < 0) {
-            return false;
+        if (first >= 0) {
+            // query 参数值中的嵌套 URL（?url=https://...）不是多链接，交由 host 白名单拒绝；
+            // 其余位置（path 内、逗号/分号后）夹带的第二个链接必须按多链接拒绝。
+            int searchFrom = first + 1;
+            while (searchFrom < lower.length()) {
+                int next = lower.indexOf("http://", searchFrom);
+                int nextHttps = lower.indexOf("https://", searchFrom);
+                if (next < 0 || (nextHttps >= 0 && nextHttps < next)) {
+                    next = nextHttps;
+                }
+                if (next < 0) {
+                    break;
+                }
+                char before = next > 0 ? lower.charAt(next - 1) : ' ';
+                boolean queryValue = before == '=' || before == '&' || before == '?';
+                if (!queryValue) {
+                    return true;
+                }
+                searchFrom = next + 4;
+            }
         }
-        // query 参数值中的嵌套 URL（?url=https://...）不是多链接，交由 host 白名单拒绝；
-        // 其余位置（path 内、逗号/分号后）夹带的第二个链接必须按多链接拒绝。
-        int searchFrom = first + 1;
-        while (searchFrom < lower.length()) {
-            int next = lower.indexOf("http://", searchFrom);
-            int nextHttps = lower.indexOf("https://", searchFrom);
-            if (next < 0 || (nextHttps >= 0 && nextHttps < next)) {
-                next = nextHttps;
-            }
-            if (next < 0) {
-                break;
-            }
-            char before = next > 0 ? lower.charAt(next - 1) : ' ';
-            boolean queryValue = before == '=' || before == '&' || before == '?';
-            if (!queryValue) {
-                return true;
-            }
-            searchFrom = next + 4;
-        }
+        // 无 scheme 的候选（如 www.xiaohongshu.com/explore/a;www.xiaohongshu.com/explore/b）
+        // 也必须识别英文逗号/分号后的第二个类域名链接。
         String[] segments = candidate.split("[,;，；]");
         if (segments.length > 1) {
             for (int i = 1; i < segments.length; i++) {
