@@ -118,6 +118,7 @@ public class DownloadCenter {
         public boolean atomicPublish = true;
         public boolean visibilityRisk;
         public boolean tempCleanupFailed;
+        public boolean mediaLibraryVisibilityConfirmed;
         public String publishState = "";
         public String diagnostic = "";
 
@@ -193,6 +194,7 @@ public class DownloadCenter {
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
 
     private volatile State state = new State();
+    private final Object startLock = new Object();
 
     private DownloadCenter(Context context) {
         this.appContext = context;
@@ -235,13 +237,21 @@ public class DownloadCenter {
 
     /** 清除已经结束的任务卡片；下载中调用不会生效。 */
     public void clearFinished() {
-        if (state.running) {
-            return;
+        synchronized (startLock) {
+            if (state.running) {
+                return;
+            }
+            publish(new State());
         }
-        publish(new State());
     }
 
     public void start(List<Task> tasks) {
+        synchronized (startLock) {
+            startLocked(tasks);
+        }
+    }
+
+    private void startLocked(List<Task> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             State done = new State();
             done.resultMessage = "没有可下载的内容";
@@ -283,6 +293,7 @@ public class DownloadCenter {
                 item.atomicPublish = true;
                 item.visibilityRisk = false;
                 item.tempCleanupFailed = false;
+                item.mediaLibraryVisibilityConfirmed = false;
                 item.publishState = "";
                 item.diagnostic = "";
                 publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
@@ -304,6 +315,7 @@ public class DownloadCenter {
                     item.atomicPublish = saved.atomicPublish;
                     item.visibilityRisk = saved.visibilityRisk;
                     item.tempCleanupFailed = saved.tempCleanupFailed;
+                    item.mediaLibraryVisibilityConfirmed = saved.mediaLibraryVisibilityConfirmed;
                     item.publishState = saved.publishState;
                     item.diagnostic = saved.diagnostic;
                     if (savedBytes <= 0) {
@@ -318,7 +330,9 @@ public class DownloadCenter {
                     item.totalBytes = savedBytes;
                     item.message = saved.visibilityRisk
                             ? "已保存（非原子提交，存在可见性风险）"
-                            : saved.tempCleanupFailed ? "已保存（临时文件清理失败）" : "";
+                            : saved.tempCleanupFailed ? "已保存（临时文件清理失败）"
+                            : !saved.mediaLibraryVisibilityConfirmed
+                            ? "已保存（媒体库索引待系统扫描确认）" : "";
                     success++;
                 } catch (Exception e) {
                     Log.w("DownloadCenter", "download failed: " + e.getClass().getSimpleName(), e);
@@ -352,7 +366,33 @@ public class DownloadCenter {
             } else if (success < items.size()) {
                 finished.resultMessage = "已保存 " + success + " 个文件（" + (items.size() - success) + " 个失败）";
             } else {
-                finished.resultMessage = items.size() == 1 ? "已保存到相册" : "已保存 " + success + " 个文件到相册";
+                int riskCount = 0;
+                int cleanupFailedCount = 0;
+                int scanPendingCount = 0;
+                for (TaskState item : items) {
+                    if (item.status != ItemStatus.DONE) {
+                        continue;
+                    }
+                    if (item.visibilityRisk) {
+                        riskCount++;
+                    } else if (item.tempCleanupFailed) {
+                        cleanupFailedCount++;
+                    } else if (!item.mediaLibraryVisibilityConfirmed) {
+                        scanPendingCount++;
+                    }
+                }
+                if (riskCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（含 " + riskCount
+                            + " 个非原子提交，存在可见性风险）";
+                } else if (cleanupFailedCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（"
+                            + cleanupFailedCount + " 个临时文件清理失败）";
+                } else if (scanPendingCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（媒体库索引待系统扫描确认）";
+                } else {
+                    finished.resultMessage = items.size() == 1
+                            ? "已保存到相册" : "已保存 " + success + " 个文件到相册";
+                }
             }
             publish(finished);
         });
@@ -516,6 +556,7 @@ public class DownloadCenter {
         target.atomicPublish = source.atomicPublish;
         target.visibilityRisk = source.visibilityRisk;
         target.tempCleanupFailed = source.tempCleanupFailed;
+        target.mediaLibraryVisibilityConfirmed = source.mediaLibraryVisibilityConfirmed;
         target.publishState = source.publishState;
         target.diagnostic = source.diagnostic;
         return target;

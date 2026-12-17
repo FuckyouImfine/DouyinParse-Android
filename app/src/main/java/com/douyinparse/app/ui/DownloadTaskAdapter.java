@@ -155,11 +155,18 @@ public class DownloadTaskAdapter extends RecyclerView.Adapter<DownloadTaskAdapte
 
             switch (item.status) {
                 case DONE:
+                    boolean caveat = item.visibilityRisk || item.tempCleanupFailed
+                            || !item.mediaLibraryVisibilityConfirmed;
                     b.downloadItemStatus.setText(R.string.download_status_done);
-                    b.downloadItemStatus.setTextColor(color(R.color.cyan));
-                    b.downloadItemStatus.setBackgroundResource(R.drawable.bg_pill_ok);
+                    b.downloadItemStatus.setTextColor(color(caveat ? R.color.warn : R.color.cyan));
+                    b.downloadItemStatus.setBackgroundResource(
+                            caveat ? R.drawable.bg_pill_warn : R.drawable.bg_pill_ok);
                     b.downloadItemPercent.setText("100%");
-                    b.downloadItemSpeed.setText(R.string.download_status_done);
+                    b.downloadItemSpeed.setText(item.message == null || item.message.isEmpty()
+                            ? b.getRoot().getContext().getString(R.string.download_status_done)
+                            : item.message);
+                    b.downloadItemSpeed.setTextColor(
+                            color(caveat ? R.color.warn : R.color.ink_3));
                     break;
                 case FAILED:
                     b.downloadItemStatus.setText(R.string.download_status_failed);

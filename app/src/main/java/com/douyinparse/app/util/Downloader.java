@@ -43,9 +43,12 @@ public final class Downloader {
         public final boolean tempCleanupFailed;
         public final String publishState;
         public final String diagnostic;
+        /** 是否已确认写入 MediaStore 并可被媒体库看到；旧版公共目录路径仅异步请求扫描，不确认可见。 */
+        public final boolean mediaLibraryVisibilityConfirmed;
 
         SavedFile(String fileName, long bytes, boolean atomicPublish, boolean visibilityRisk,
-                  boolean tempCleanupFailed, String publishState, String diagnostic) {
+                  boolean tempCleanupFailed, String publishState, String diagnostic,
+                  boolean mediaLibraryVisibilityConfirmed) {
             this.fileName = fileName;
             this.bytes = bytes;
             this.atomicPublish = atomicPublish;
@@ -53,6 +56,7 @@ public final class Downloader {
             this.tempCleanupFailed = tempCleanupFailed;
             this.publishState = publishState == null ? "" : publishState;
             this.diagnostic = diagnostic == null ? "" : diagnostic;
+            this.mediaLibraryVisibilityConfirmed = mediaLibraryVisibilityConfirmed;
         }
     }
 
@@ -154,6 +158,11 @@ public final class Downloader {
                     throw new IOException("下载长度不一致");
                 }
 
+                // 发布前再次校验名称与唯一性：写入期间若出现同名记录，失败关闭并仅删除本次 pending 行。
+                String publishName = queryDisplayNameOrThrow(resolver, uri);
+                int publishCount = countSameNameOrThrow(resolver, collection, fileName, relativePath);
+                validateMediaStorePostInsert(fileName, publishName, publishCount);
+
                 ContentValues finish = new ContentValues();
                 finish.put(MediaStore.MediaColumns.IS_PENDING, 0);
                 int updated = resolver.update(uri, finish, null, null);
@@ -162,7 +171,7 @@ public final class Downloader {
                 }
                 published = true;
                 return new SavedFile(fileName, bytes, true, false, false,
-                        "MEDIASTORE_VERIFIED", "");
+                        "MEDIASTORE_VERIFIED", "", true);
             } catch (IOException e) {
                 throw e;
             } finally {
@@ -263,7 +272,15 @@ public final class Downloader {
                     saved.visibilityRisk,
                     tempCleanupFailed || saved.tempCleanupFailed,
                     tempCleanupFailed ? "TEMP_CLEANUP_FAILED" : saved.publishState,
-                    tempCleanupFailed ? "临时文件删除失败，正式文件已保留" : saved.diagnostic);
+                    tempCleanupFailed ? "临时文件删除失败，正式文件已保留" : saved.diagnostic,
+                    false);
+        } catch (IOException | RuntimeException e) {
+            if (tempPresent && temp.exists() && !temp.delete()) {
+                e.addSuppressed(new IOException(
+                        "TEMP_CLEANUP_FAILED: 临时文件删除失败: " + temp.getName()));
+            }
+            tempPresent = false;
+            throw e;
         } finally {
             if (tempPresent && temp.exists()) {
                 // 只删除本次创建的精确临时文件。
@@ -283,7 +300,7 @@ public final class Downloader {
             try {
                 if (tryHardLinkPublish(finalFile, temp, bytes)) {
                     return new SavedFile(fileName, bytes, true, false, false,
-                            "PUBLISH_VERIFIED", "");
+                            "PUBLISH_VERIFIED", "", false);
                 }
                 // 原子硬链接不可用：CREATE_NEW 原子预留文件名，再完整写入（非原子提交，可见性风险）。
                 reserved = finalFile.createNewFile();
@@ -292,7 +309,8 @@ public final class Downloader {
                 }
                 writeVerifiedCopy(temp, finalFile, bytes);
                 return new SavedFile(fileName, bytes, false, true, false,
-                        "NON_ATOMIC_FALLBACK", "文件系统不支持硬链接原子发布，已以 CREATE_NEW 回退");
+                        "NON_ATOMIC_FALLBACK", "文件系统不支持硬链接原子发布，已以 CREATE_NEW 回退",
+                        false);
             } catch (FileAlreadyExistsException e) {
                 continue;
             } catch (IOException e) {
