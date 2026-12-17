@@ -24,10 +24,10 @@
     <string name="resolving_link">正在识别链接…</string>
     <string name="requesting_detail">正在请求作品信息…</string>
     <string name="parse_empty">请输入抖音分享链接</string>
-    <string name="parse_link_empty">请先粘贴抖音分享链接</string>
+    <string name="parse_link_empty">请先粘贴抖音或小红书分享链接</string>
     <string name="parse_link_invalid_format">分享链接格式不正确</string>
-    <string name="parse_link_non_douyin">请输入抖音分享链接</string>
-    <string name="parse_link_mixed">请检查输入内容，仅支持抖音分享链接</string>
+    <string name="parse_link_non_douyin">请输入抖音或小红书分享链接</string>
+    <string name="parse_link_mixed">请检查输入内容，仅支持抖音或小红书分享链接</string>
     <string name="parse_failed">解析失败：%1$s</string>
     <string name="network_error">网络异常：%1$s</string>
     <string name="unknown_error">未知错误，请重试</string>

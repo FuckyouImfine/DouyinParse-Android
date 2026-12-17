@@ -159,7 +159,11 @@ public final class XhsParserAdapter implements ParserAdapter {
 
     private void deliver(Callback callback, ParserResult result) {
         if (callback != null) {
-            callback.onResult(result);
+            try {
+                callback.onResult(result);
+            } catch (RuntimeException ignored) {
+                // 回调异常不得触发二次回调或破坏解析线程。
+            }
         }
     }
 

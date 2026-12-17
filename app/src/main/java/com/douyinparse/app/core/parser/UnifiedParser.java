@@ -57,7 +57,7 @@ public class UnifiedParser {
                 pendingRedirect = null;
             }
             if (activeAdapter != null) {
-                activeAdapter.cancel();
+                cancelQuietly(activeAdapter);
                 activeAdapter = null;
             }
         }
@@ -99,7 +99,15 @@ public class UnifiedParser {
                     "ADAPTER_NOT_FOUND", "暂不支持该平台"));
             return;
         }
-        if (!adapter.supports(route.normalizedUrl)) {
+        boolean supported;
+        try {
+            supported = adapter.supports(route.normalizedUrl);
+        } catch (RuntimeException e) {
+            dispatch(callback, generation, ParserResult.failure(route.platform,
+                    "ADAPTER_EXCEPTION", adapterError(e)));
+            return;
+        }
+        if (!supported) {
             dispatch(callback, generation, ParserResult.failure(route.platform,
                     "ADAPTER_UNSUPPORTED", "链接与平台解析器不匹配"));
             return;
@@ -115,10 +123,24 @@ public class UnifiedParser {
                         result -> dispatch(callback, generation, result));
             } catch (RuntimeException e) {
                 dispatch(callback, generation, ParserResult.failure(route.platform,
-                        "ADAPTER_EXCEPTION",
-                        e.getMessage() == null || e.getMessage().trim().isEmpty()
-                                ? "解析器内部异常" : e.getMessage()));
+                        "ADAPTER_EXCEPTION", adapterError(e)));
             }
+        }
+    }
+
+    private static String adapterError(RuntimeException e) {
+        String message = e.getMessage();
+        return message == null || message.trim().isEmpty() ? "解析器内部异常" : message;
+    }
+
+    private static void cancelQuietly(ParserAdapter adapter) {
+        if (adapter == null) {
+            return;
+        }
+        try {
+            adapter.cancel();
+        } catch (RuntimeException ignored) {
+            // 取消异常不能阻断新请求启动或调用方线程。
         }
     }
 
@@ -146,7 +168,7 @@ public class UnifiedParser {
                 pendingRedirect = null;
             }
             if (activeAdapter != null) {
-                activeAdapter.cancel();
+                cancelQuietly(activeAdapter);
                 activeAdapter = null;
             }
         }
