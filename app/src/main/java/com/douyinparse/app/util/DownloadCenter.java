@@ -16,7 +16,9 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
@@ -356,7 +358,7 @@ public class DownloadCenter {
         });
     }
 
-    private static final class Stream implements Closeable {
+    static final class Stream implements Closeable {
         final Response response;
         final InputStream input;
         final long length;
@@ -379,12 +381,23 @@ public class DownloadCenter {
         }
     }
 
+    /** 单跳执行器：生产为 OkHttp Call，测试可注入假响应验证逐跳校验/请求头/循环检测。 */
+    interface HopExecutor {
+        Response execute(Request request) throws IOException;
+    }
+
     private Stream openStream(TaskState item) throws IOException {
+        return openStream(item, request -> http.newCall(request).execute());
+    }
+
+    static Stream openStream(TaskState item, HopExecutor executor) throws IOException {
         HttpUrl url = DownloadRedirectPolicy.validateInitial(item.sourceUrl, item.platformType);
+        Set<String> visited = new HashSet<>();
+        visited.add(url.toString());
         int redirects = 0;
         while (true) {
             Request request = buildDownloadRequest(url, item.platformType);
-            Response response = http.newCall(request).execute();
+            Response response = executor.execute(request);
             int code = response.code();
             if (code >= 300 && code < 400) {
                 String location = response.header("Location");
@@ -392,7 +405,8 @@ public class DownloadCenter {
                 if (redirects >= DownloadRedirectPolicy.MAX_REDIRECTS) {
                     throw new IOException("REDIRECT_TOO_MANY: 重定向次数超过上限");
                 }
-                url = DownloadRedirectPolicy.resolveRedirect(url, location, item.platformType);
+                url = DownloadRedirectPolicy.resolveRedirect(url, location, item.platformType,
+                        visited);
                 redirects++;
                 continue;
             }
@@ -411,15 +425,13 @@ public class DownloadCenter {
 
     /**
      * 每一跳重新构造请求头：绝不携带 Cookie/Authorization；仅平台自有域名附带平台 Referer，
-     * CDN 域名只带通用 UA，避免平台 Referer 泄漏给不受信任目标。
+     * CDN 域名不发送 Referer，避免平台 Referer 泄漏给不受信任目标。
      */
-    private static Request buildDownloadRequest(HttpUrl url, PlatformType platform) {
+    static Request buildDownloadRequest(HttpUrl url, PlatformType platform) {
         Request.Builder builder = new Request.Builder().url(url).get()
                 .header("User-Agent", DownloadRedirectPolicy.userAgent(platform));
         if (DownloadRedirectPolicy.isPlatformOwnedHost(platform, url.host())) {
             builder.header("Referer", DownloadRedirectPolicy.referer(platform));
-        } else {
-            builder.header("Referer", "");
         }
         return builder.build();
     }
