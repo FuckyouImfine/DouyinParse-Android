@@ -7,8 +7,6 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.CookieManager;
-import android.webkit.WebStorage;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -24,6 +22,7 @@ import com.douyinparse.app.App;
 import com.douyinparse.app.BuildConfig;
 import com.douyinparse.app.R;
 import com.douyinparse.app.core.DouyinApi;
+import com.douyinparse.app.core.cookie.DouyinCookieProvider;
 import com.douyinparse.app.databinding.FragmentSettingsBinding;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
@@ -303,8 +302,9 @@ public class SettingsFragment extends Fragment {
         checkingCookie = null;
         rawCookie = "";
         clearValidationCache();
-        clearWebSession();
-        Prefs.setCookie(requireContext(), "");
+        // 平台隔离清理：只清理抖音 Cookie 与资料，不触碰小红书存储，也不调用 WebView 全局 Cookie 清理。
+        DouyinCookieProvider provider = new DouyinCookieProvider();
+        provider.clearCookie(requireContext());
         Prefs.clearProfile(requireContext());
         App.api().setCookie("");
         setState(CookieState.MISSING);
@@ -352,11 +352,6 @@ public class SettingsFragment extends Fragment {
         toast(getString(R.string.cookie_pasted));
     }
 
-    private void clearWebSession() {
-        CookieManager manager = CookieManager.getInstance();
-        manager.removeAllCookies(value -> manager.flush());
-        WebStorage.getInstance().deleteAllData();
-    }
 
     private void toast(String text) {
         if (isAdded()) {

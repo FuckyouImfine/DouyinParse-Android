@@ -207,6 +207,7 @@
     <string name="account_nickname_desc">账号昵称</string>
     <string name="author_avatar_desc">作者头像</string>
     <string name="type_badge_format">%1$s · %2$s</string>
+    <string name="xhs_not_integrated">小红书解析模块尚未完成合法来源接入，请稍后使用。</string>
 </resources>
 
 

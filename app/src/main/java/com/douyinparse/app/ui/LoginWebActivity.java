@@ -41,6 +41,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.douyinparse.app.App;
 import com.douyinparse.app.R;
 import com.douyinparse.app.databinding.ActivityLoginBinding;
+import com.douyinparse.app.core.cookie.DouyinCookieProvider;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
 import com.douyinparse.app.util.QrCodec;
@@ -276,17 +277,15 @@ public class LoginWebActivity extends AppCompatActivity {
     private void clearSessionThenReload() {
         binding.loginProgress.setVisibility(View.VISIBLE);
         binding.loginStatus.setText(R.string.login_status_loading);
-        WebStorage.getInstance().deleteAllData();
-        CookieManager manager = CookieManager.getInstance();
-        manager.removeAllCookies(value -> runOnUiThread(() -> {
-            manager.flush();
-            if (isFinishing() || isDestroyed()) {
-                return;
+        // 禁止全局清理 Cookie：只清理抖音域名已知 Cookie，由平台 Provider 隔离管理。
+        new DouyinCookieProvider().clearWebViewSession();
+        binding.loginWeb.clearCache(true);
+        binding.loginWeb.clearHistory();
+        handler.post(() -> {
+            if (!isFinishing() && !isDestroyed()) {
+                reload();
             }
-            binding.loginWeb.clearCache(true);
-            binding.loginWeb.clearHistory();
-            reload();
-        }));
+        });
     }
 
     // ---- 导航 ----
@@ -481,13 +480,33 @@ public class LoginWebActivity extends AppCompatActivity {
                 continue;
             }
             int eq = pair.indexOf('=');
-            String name = eq > 0 ? pair.substring(0, eq) : pair;
+            String name = eq > 0 ? pair.substring(0, eq).trim() : pair;
+            String value = eq > 0 ? pair.substring(eq + 1).trim() : "";
+            // 空值/已过期的 Cookie 不代表登录态。
+            if (value.isEmpty()) {
+                continue;
+            }
             target.put(name, pair);
         }
     }
 
     private static boolean hasSession(String cookie) {
-        return cookie != null && (cookie.contains("sessionid=") || cookie.contains("sessionid_ss="));
+        if (cookie == null || cookie.isEmpty()) {
+            return false;
+        }
+        for (String part : cookie.split(";")) {
+            String pair = part.trim();
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                continue;
+            }
+            String name = pair.substring(0, eq).trim();
+            String value = pair.substring(eq + 1).trim();
+            if (!value.isEmpty() && ("sessionid".equals(name) || "sessionid_ss".equals(name))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void saveFromCurrentPage() {
@@ -518,13 +537,12 @@ public class LoginWebActivity extends AppCompatActivity {
     }
 
     private void resetWebCookies() {
+        // 严格平台隔离：不调用全局 removeAllCookies，仅刷新抖音登录页并提示。
         CookieManager manager = CookieManager.getInstance();
-        manager.removeAllCookies(value -> {
-            manager.flush();
-            toast(R.string.login_reset_done);
-            saved = false;
-            reload();
-        });
+        manager.flush();
+        toast(R.string.login_reset_done);
+        saved = false;
+        reload();
     }
 
     // ---- 状态与兜底 ----

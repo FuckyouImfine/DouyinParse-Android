@@ -3,21 +3,31 @@ package com.douyinparse.app.util;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.database.Cursor;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 
+import com.douyinparse.app.download.DownloadNamingPolicy;
+
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 把下载流写入系统相册：Android 10+ 走 MediaStore（Movies/猫の梦、Pictures/猫の梦），
- * Android 8/9 写入公共目录后触发媒体扫描。
+ * 下载文件提交层：
+ * - Android 10+：MediaStore IS_PENDING=1 写入，发布前检查同目录同名冲突；失败只删除当前任务自己的记录。
+ * - Android 8/9：同目录临时文件完整写入校验，硬链接无覆盖发布 + 发布后复核；不支持硬链接时
+ *   CREATE_NEW 独占创建并明确标记非原子/可见性风险。
+ * - 所有文件名统一由 DownloadNamingPolicy 生成，绝不覆盖已有文件。
  */
 public final class Downloader {
 
@@ -25,85 +35,289 @@ public final class Downloader {
         void onProgress(long done, long total);
     }
 
-    private static final String FOLDER = "猫の梦";
+    public static final class SavedFile {
+        public final String fileName;
+        public final long bytes;
+        public final boolean atomicPublish;
+        public final boolean visibilityRisk;
+        public final boolean tempCleanupFailed;
+
+        SavedFile(String fileName, long bytes, boolean atomicPublish, boolean visibilityRisk,
+                  boolean tempCleanupFailed) {
+            this.fileName = fileName;
+            this.bytes = bytes;
+            this.atomicPublish = atomicPublish;
+            this.visibilityRisk = visibilityRisk;
+            this.tempCleanupFailed = tempCleanupFailed;
+        }
+    }
+
+    private static final int MAX_NAME_ATTEMPTS = 20;
 
     private Downloader() {
     }
 
-    public static long save(Context context, InputStream input, String fileName, String mime,
-                            boolean image, long contentLength, Progress progress) throws IOException {
-        ContentResolver resolver = context.getContentResolver();
+    public static SavedFile save(Context context, InputStream input, String extension, String mime,
+                                 boolean image, long contentLength, String folder,
+                                 Progress progress) throws IOException {
         try (InputStream in = input) {
+            String safeFolder = sanitizeFolder(folder);
+            String ext = DownloadNamingPolicy.normalizeExtension(extension);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return saveToMediaStore(context, in, ext, mime, image, contentLength,
+                        safeFolder, progress);
+            }
+            return saveToLegacyFile(context, in, ext, mime, image, contentLength,
+                    safeFolder, progress);
+        }
+    }
+
+    private static SavedFile saveToMediaStore(Context context, InputStream in, String ext,
+                                              String mime, boolean image, long contentLength,
+                                              String folder, Progress progress) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        Uri collection = image
+                ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                : MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
+        String relativePath = (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES)
+                + "/" + folder + "/";
+
+        for (int attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt++) {
+            String fileName = DownloadNamingPolicy.reserveUniqueName(ext,
+                    candidate -> mediaStoreNameExists(resolver, collection, candidate, relativePath));
+            Uri uri = null;
+            boolean published = false;
+            try {
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        (image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES)
-                                + File.separator + FOLDER);
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath);
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
-
-                Uri collection = image
-                        ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                        : MediaStore.Video.Media.EXTERNAL_CONTENT_URI;
-                Uri uri = resolver.insert(collection, values);
+                uri = resolver.insert(collection, values);
                 if (uri == null) {
                     throw new IOException("无法在相册中创建文件");
                 }
 
-                long bytes = 0;
-                boolean published = false;
-                try {
-                    OutputStream out = resolver.openOutputStream(uri);
-                    if (out == null) {
-                        throw new IOException("无法写入相册");
-                    }
-                    try (OutputStream output = out) {
-                        bytes = copy(in, output, contentLength, progress);
-                    }
-                    if (bytes <= 0) {
-                        throw new IOException("下载内容为空");
-                    }
-
-                    ContentValues finish = new ContentValues();
-                    finish.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                    int updated = resolver.update(uri, finish, null, null);
-                    if (updated <= 0) {
-                        throw new IOException("相册文件更新失败");
-                    }
-                    published = true;
-                    return bytes;
-                } finally {
-                    if (!published) {
-                        resolver.delete(uri, null, null);
-                    }
+                String actualName = queryDisplayName(resolver, uri);
+                int sameNameCount = countSameName(resolver, collection, fileName, relativePath);
+                if (!fileName.equals(actualName) || sameNameCount > 1) {
+                    // 当前任务刚插入的 pending 行归自己所有，冲突时只删除该行后重试。
+                    resolver.delete(uri, null, null);
+                    uri = null;
+                    continue;
                 }
-            }
 
-            File dir = new File(Environment.getExternalStoragePublicDirectory(
-                    image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES), FOLDER);
-            if (!dir.exists() && !dir.mkdirs()) {
-                throw new IOException("无法创建保存目录");
-            }
-            File file = uniqueFile(dir, fileName);
-            long bytes = 0;
-            try {
-                try (OutputStream out = new FileOutputStream(file)) {
-                    bytes = copy(in, out, contentLength, progress);
+                long bytes;
+                OutputStream out = resolver.openOutputStream(uri);
+                if (out == null) {
+                    throw new IOException("无法写入相册");
+                }
+                try (OutputStream output = out) {
+                    bytes = copy(in, output, contentLength, progress);
                 }
                 if (bytes <= 0) {
                     throw new IOException("下载内容为空");
                 }
+                if (contentLength > 0 && bytes != contentLength) {
+                    throw new IOException("下载长度不一致");
+                }
+
+                ContentValues finish = new ContentValues();
+                finish.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                int updated = resolver.update(uri, finish, null, null);
+                if (updated <= 0) {
+                    throw new IOException("相册文件发布失败");
+                }
+                published = true;
+                return new SavedFile(fileName, bytes, true, false, false);
             } catch (IOException e) {
-                if (file.exists()) {
-                    // 避免网络中断或空响应在公共目录留下 0 字节残文件。
-                    file.delete();
+                throw e;
+            } finally {
+                if (!published && uri != null) {
+                    // 只删除本次 insert 返回的自己的 pending 记录，绝不按文件名批量删除。
+                    resolver.delete(uri, null, null);
+                }
+                DownloadNamingPolicy.releaseReservedName(fileName);
+            }
+        }
+        throw new IOException("无法生成不冲突的相册文件名");
+    }
+
+    private static boolean mediaStoreNameExists(ContentResolver resolver, Uri collection,
+                                                String fileName, String relativePath) {
+        return countSameName(resolver, collection, fileName, relativePath) > 0;
+    }
+
+    private static String queryDisplayName(ContentResolver resolver, Uri uri) {
+        Cursor cursor = null;
+        try {
+            cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME},
+                    null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+    }
+
+    private static int countSameName(ContentResolver resolver, Uri collection, String fileName,
+                                     String relativePath) {
+        Cursor cursor = null;
+        try {
+            cursor = resolver.query(collection,
+                    new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=? AND "
+                            + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                    new String[]{fileName, relativePath}, null);
+            return cursor == null ? 0 : cursor.getCount();
+        } catch (RuntimeException e) {
+            // 查询失败时按“无法确认唯一”处理，宁可换名也不冒覆盖风险。
+            return 1;
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
+        }
+    }
+
+    private static SavedFile saveToLegacyFile(Context context, InputStream in, String ext,
+                                              String mime, boolean image, long contentLength,
+                                              String folder, Progress progress) throws IOException {
+        File dir = new File(Environment.getExternalStoragePublicDirectory(
+                image ? Environment.DIRECTORY_PICTURES : Environment.DIRECTORY_MOVIES), folder);
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw new IOException("无法创建保存目录");
+        }
+        File temp = File.createTempFile(".dl_tmp_", ".tmp", dir);
+        boolean tempPresent = true;
+        try {
+            long bytes = 0;
+            try (OutputStream out = new FileOutputStream(temp)) {
+                bytes = copy(in, out, contentLength, progress);
+            }
+            if (bytes <= 0) {
+                throw new IOException("下载内容为空");
+            }
+            if (contentLength > 0 && bytes != contentLength) {
+                throw new IOException("下载长度不一致");
+            }
+            requireFullyWritten(temp, bytes);
+
+            SavedFile saved = publishLegacyTemp(dir, temp, ext, bytes);
+            tempPresent = false;
+            boolean tempCleanupFailed = false;
+            if (temp.exists() && !temp.delete()) {
+                tempCleanupFailed = true;
+            }
+            MediaScannerConnection.scanFile(context,
+                    new String[]{new File(dir, saved.fileName).getAbsolutePath()},
+                    new String[]{mime}, null);
+            return new SavedFile(saved.fileName, saved.bytes, saved.atomicPublish,
+                    saved.visibilityRisk, tempCleanupFailed);
+        } finally {
+            if (tempPresent && temp.exists()) {
+                // 只删除本次创建的精确临时文件。
+                //noinspection ResultOfMethodCallIgnored
+                temp.delete();
+            }
+        }
+    }
+
+    private static SavedFile publishLegacyTemp(File dir, File temp, String ext, long bytes)
+            throws IOException {
+        for (int attempt = 0; attempt < MAX_NAME_ATTEMPTS; attempt++) {
+            String fileName = DownloadNamingPolicy.reserveUniqueName(ext,
+                    candidate -> new File(dir, candidate).exists());
+            File finalFile = new File(dir, fileName);
+            boolean reserved = false;
+            try {
+                if (tryHardLinkPublish(finalFile, temp, bytes)) {
+                    return new SavedFile(fileName, bytes, true, false, false);
+                }
+                // 原子硬链接不可用：CREATE_NEW 原子预留文件名，再完整写入（非原子提交，可见性风险）。
+                reserved = finalFile.createNewFile();
+                if (!reserved) {
+                    continue;
+                }
+                writeVerifiedCopy(temp, finalFile, bytes);
+                return new SavedFile(fileName, bytes, false, true, false);
+            } catch (FileAlreadyExistsException e) {
+                continue;
+            } catch (IOException e) {
+                if (reserved) {
+                    // 只清理本次 createNewFile 成功预留的精确文件。
+                    //noinspection ResultOfMethodCallIgnored
+                    finalFile.delete();
                 }
                 throw e;
+            } finally {
+                DownloadNamingPolicy.releaseReservedName(fileName);
             }
-            MediaScannerConnection.scanFile(context, new String[]{file.getAbsolutePath()},
-                    new String[]{mime}, null);
-            return bytes;
+        }
+        throw new IOException("无法生成不冲突的文件名");
+    }
+
+    /**
+     * 返回 true 表示已硬链接发布且复核通过；返回 false 表示文件系统不支持硬链接，应走 CREATE_NEW 回退。
+     */
+    private static boolean tryHardLinkPublish(File finalFile, File temp, long expectedBytes)
+            throws IOException {
+        try {
+            Files.createLink(finalFile.toPath(), temp.toPath());
+        } catch (FileAlreadyExistsException e) {
+            throw e;
+        } catch (UnsupportedOperationException e) {
+            return false;
+        } catch (IOException e) {
+            if (new File(finalFile.getParentFile(), finalFile.getName()).exists()) {
+                throw new FileAlreadyExistsException(finalFile.getAbsolutePath());
+            }
+            return false;
+        }
+        boolean sameFile = false;
+        try {
+            sameFile = Files.isSameFile(finalFile.toPath(), temp.toPath());
+            if (!sameFile || !Files.isRegularFile(finalFile.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                    || finalFile.length() != expectedBytes) {
+                throw new IOException("正式文件发布后复核失败");
+            }
+            return true;
+        } catch (IOException | RuntimeException e) {
+            if (sameFile) {
+                // 仅当确认正式路径仍指本次创建的文件时才清理该链接。
+                //noinspection ResultOfMethodCallIgnored
+                finalFile.delete();
+            }
+            throw e;
+        }
+    }
+
+    private static void writeVerifiedCopy(File temp, File finalFile, long expectedBytes)
+            throws IOException {
+        try (InputStream source = new FileInputStream(temp);
+             FileOutputStream out = new FileOutputStream(finalFile, false)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = source.read(buffer)) != -1) {
+                if (read > 0) {
+                    out.write(buffer, 0, read);
+                }
+            }
+            out.flush();
+            out.getFD().sync();
+        }
+        requireFullyWritten(finalFile, expectedBytes);
+    }
+
+    private static void requireFullyWritten(File file, long expectedBytes) throws IOException {
+        if (!file.exists() || file.length() != expectedBytes) {
+            throw new IOException("文件长度校验失败");
         }
     }
 
@@ -131,20 +345,11 @@ public final class Downloader {
         return total;
     }
 
-    private static File uniqueFile(File dir, String fileName) {
-        File file = new File(dir, fileName);
-        if (!file.exists()) {
-            return file;
+    private static String sanitizeFolder(String folder) {
+        String value = folder == null ? "" : folder.trim();
+        if (value.isEmpty() || value.contains("/") || value.contains("\\") || value.contains("..")) {
+            return "猫の梦";
         }
-        int dot = fileName.lastIndexOf('.');
-        String base = dot > 0 ? fileName.substring(0, dot) : fileName;
-        String ext = dot > 0 ? fileName.substring(dot) : "";
-        for (int i = 1; i < 999; i++) {
-            file = new File(dir, base + "(" + i + ")" + ext);
-            if (!file.exists()) {
-                return file;
-            }
-        }
-        return new File(dir, base + "_" + System.currentTimeMillis() + ext);
+        return value;
     }
 }

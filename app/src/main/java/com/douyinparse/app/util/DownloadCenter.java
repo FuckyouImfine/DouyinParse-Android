@@ -7,12 +7,15 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.douyinparse.app.core.DouyinApi;
+import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.download.DownloadNamingPolicy;
 
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -40,6 +43,13 @@ public class DownloadCenter {
         public final String coverUrl;
         public final String title;
         public final Kind kind;
+        /** 统一下载任务扩展字段：平台/媒体类型/来源/扩展名/目标目录/任务ID。 */
+        public final PlatformType platformType;
+        public final Kind mediaType;
+        public final String sourceUrl;
+        public final String fileExtension;
+        public final String targetDirectory;
+        public final String taskId;
 
         public Task(String url, String name, Kind kind) {
             this(url, name, null, name, kind);
@@ -50,23 +60,47 @@ public class DownloadCenter {
         }
 
         public Task(String url, String name, String coverUrl, String title, Kind kind) {
+            this(url, name, coverUrl, title, kind, PlatformType.DOUYIN, null, null);
+        }
+
+        public Task(String url, String name, String coverUrl, String title, Kind kind,
+                    PlatformType platformType, String fileExtension, String targetDirectory) {
             this.url = url;
-            this.name = name;
             this.coverUrl = coverUrl == null ? "" : coverUrl;
             this.title = title == null || title.trim().isEmpty() ? name : title.trim();
-            this.kind = kind;
+            this.kind = kind == null ? Kind.IMAGE : kind;
+            this.mediaType = this.kind;
+            this.platformType = platformType == null ? PlatformType.DOUYIN : platformType;
+            String fallback = this.kind == Kind.IMAGE ? ".jpg" : ".mp4";
+            this.fileExtension = fileExtension == null || fileExtension.trim().isEmpty()
+                    ? DownloadNamingPolicy.resolveExtension(url, fallback)
+                    : DownloadNamingPolicy.normalizeExtension(fileExtension);
+            this.targetDirectory = targetDirectory == null || targetDirectory.trim().isEmpty()
+                    ? DownloadNamingPolicy.folderFor(this.platformType) : targetDirectory.trim();
+            this.name = name == null || name.trim().isEmpty()
+                    ? DownloadNamingPolicy.generateCandidate(this.fileExtension) : name.trim();
+            this.sourceUrl = url == null ? "" : url;
+            this.taskId = UUID.randomUUID().toString();
         }
     }
 
     public static class TaskState {
         public final String url;
-        public final String name;
+        public String name;
         public final String coverUrl;
         public final String title;
         public final Kind kind;
+        public final PlatformType platformType;
+        public final Kind mediaType;
+        public final String sourceUrl;
+        public final String fileExtension;
+        public final String targetDirectory;
+        public final String taskId;
 
         public ItemStatus status = ItemStatus.WAITING;
+        public ItemStatus downloadStatus = ItemStatus.WAITING;
         public int percent;
+        public int progress;
         public long bytes;
         public long totalBytes;
         public long speed;
@@ -82,6 +116,27 @@ public class DownloadCenter {
             this.coverUrl = task.coverUrl;
             this.title = task.title;
             this.kind = task.kind;
+            this.platformType = task.platformType;
+            this.mediaType = task.mediaType;
+            this.sourceUrl = task.sourceUrl;
+            this.fileExtension = task.fileExtension;
+            this.targetDirectory = task.targetDirectory;
+            this.taskId = task.taskId;
+        }
+
+        /** 快照拷贝保留稳定 taskId，避免每次 UI 刷新变化。 */
+        TaskState(TaskState source) {
+            this.url = source.url;
+            this.name = source.name;
+            this.coverUrl = source.coverUrl;
+            this.title = source.title;
+            this.kind = source.kind;
+            this.platformType = source.platformType;
+            this.mediaType = source.mediaType;
+            this.sourceUrl = source.sourceUrl;
+            this.fileExtension = source.fileExtension;
+            this.targetDirectory = source.targetDirectory;
+            this.taskId = source.taskId;
         }
 
         public boolean isFinished() {
@@ -203,27 +258,33 @@ public class DownloadCenter {
             for (int i = 0; i < items.size(); i++) {
                 TaskState item = items.get(i);
                 item.status = ItemStatus.DOWNLOADING;
+                item.downloadStatus = item.status;
                 item.percent = 0;
+                item.progress = 0;
                 item.speed = 0;
                 item.message = "";
                 publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
 
                 try {
-                    String ext = Fmt.extension(item.url, item.kind == Kind.IMAGE);
-                    String fileName = item.name + ext;
-                    String mime = Fmt.mime(ext);
+                    String ext = DownloadNamingPolicy.normalizeExtension(item.fileExtension);
+                    String mime = DownloadNamingPolicy.mimeForExtension(ext);
                     long savedBytes;
-                    try (Stream stream = openStream(item.url)) {
+                    try (Stream stream = openStream(item)) {
                         item.totalBytes = stream.length;
-                        savedBytes = Downloader.save(appContext, stream.input, fileName, mime,
-                                item.kind == Kind.IMAGE, stream.length,
+                        Downloader.SavedFile saved = Downloader.save(appContext, stream.input, ext,
+                                mime, item.kind == Kind.IMAGE, stream.length,
+                                item.targetDirectory,
                                 (done, total) -> onFileProgress(item, items, done, total));
+                        savedBytes = saved.bytes;
+                        item.name = saved.fileName;
                     }
                     if (savedBytes <= 0) {
                         throw new IOException("下载内容为空");
                     }
                     item.status = ItemStatus.DONE;
+                    item.downloadStatus = item.status;
                     item.percent = 100;
+                    item.progress = 100;
                     item.speed = 0;
                     item.bytes = savedBytes;
                     item.totalBytes = savedBytes;
@@ -232,6 +293,7 @@ public class DownloadCenter {
                 } catch (Exception e) {
                     Log.w("DownloadCenter", "download failed: " + e.getClass().getSimpleName(), e);
                     item.status = ItemStatus.FAILED;
+                    item.downloadStatus = item.status;
                     item.speed = 0;
                     item.message = friendlyError(e);
                     lastError = item.message;
@@ -281,13 +343,19 @@ public class DownloadCenter {
         }
     }
 
-    private Stream openStream(String url) throws IOException {
-        Request request = new Request.Builder()
-                .url(url)
-                .header("User-Agent", DouyinApi.UA)
-                .header("Referer", "https://www.douyin.com/")
-                .get()
-                .build();
+    private Stream openStream(TaskState item) throws IOException {
+        Request.Builder builder = new Request.Builder()
+                .url(item.sourceUrl)
+                .get();
+        if (item.platformType == PlatformType.XHS) {
+            // 小红书请求只带自身 Referer，绝不携带抖音 Cookie/Referer 或 Authorization。
+            builder.header("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+                    .header("Referer", "https://www.xiaohongshu.com/");
+        } else {
+            builder.header("User-Agent", DouyinApi.UA)
+                    .header("Referer", "https://www.douyin.com/");
+        }
+        Request request = builder.build();
         Response response = http.newCall(request).execute();
         if (!response.isSuccessful()) {
             int code = response.code();
@@ -319,6 +387,7 @@ public class DownloadCenter {
         } else {
             item.percent = 0;
         }
+        item.progress = item.percent;
         publishProgress(items, "正在下载");
     }
 
@@ -369,10 +438,11 @@ public class DownloadCenter {
     }
 
     private static TaskState copyItem(TaskState source) {
-        TaskState target = new TaskState(new Task(source.url, source.name, source.coverUrl,
-                source.title, source.kind));
+        TaskState target = new TaskState(source);
         target.status = source.status;
+        target.downloadStatus = source.downloadStatus;
         target.percent = source.percent;
+        target.progress = source.progress;
         target.bytes = source.bytes;
         target.totalBytes = source.totalBytes;
         target.speed = source.speed;

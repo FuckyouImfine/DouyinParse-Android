@@ -44,6 +44,12 @@ import com.douyinparse.app.App;
 import com.douyinparse.app.R;
 import com.douyinparse.app.core.Aweme;
 import com.douyinparse.app.core.Quality;
+import com.douyinparse.app.core.cookie.DouyinCookieProvider;
+import com.douyinparse.app.core.parser.ParserResult;
+import com.douyinparse.app.core.platform.PlatformRouteResult;
+import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.download.DownloadNamingPolicy;
+import com.douyinparse.app.xhs.adapter.XhsParserAdapter;
 import com.douyinparse.app.databinding.FragmentParseBinding;
 import com.douyinparse.app.history.HistoryRecord;
 import com.douyinparse.app.history.HistoryStore;
@@ -255,6 +261,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
 
     @Override
     public void onDestroyView() {
+        if (App.parser() != null) {
+            App.parser().cancel();
+        }
         super.onDestroyView();
         if (sheetListener != null) {
             DownloadCenter.get(appContext).removeListener(sheetListener);
@@ -331,16 +340,18 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             return;
         }
         String text = b.inputText.getText() == null ? "" : b.inputText.getText().toString().trim();
-        DouyinLinks.ValidationResult validation = DouyinLinks.validate(text);
-        if (!validation.isValid()) {
-            toast(getString(validation.messageRes()));
+        PlatformRouteResult route = App.parser().inspect(text);
+        if (!route.isSuccess()) {
+            toast(getString(legacyValidationMessageRes(route)));
             return;
         }
-        String parseUrl = validation.normalizedUrl;
-        String cookie = Prefs.getCookie(requireContext());
-        if (cookie == null || cookie.trim().isEmpty()) {
-            showLoginRequired();
-            return;
+        final String parseUrl = route.normalizedUrl;
+        if (route.platform == PlatformType.DOUYIN) {
+            String cookie = new DouyinCookieProvider().getCookie(requireContext());
+            if (cookie == null || cookie.trim().isEmpty()) {
+                showLoginRequired();
+                return;
+            }
         }
         exitSelection();
         showLoading(getString(R.string.resolving_link));
@@ -348,37 +359,60 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         b.resultCard.setVisibility(View.GONE);
         b.errorCard.setVisibility(View.GONE);
 
-        io.execute(() -> {
-            try {
-                String awemeId = App.api().resolveAwemeId(parseUrl);
-                if (awemeId == null) {
-                    finishError("无法识别链接中的作品 ID，请确认是抖音分享链接");
-                    return;
-                }
-                ui.post(() -> {
-                    if (b != null) {
-                        b.statusText.setText(R.string.requesting_detail);
-                    }
-                });
-                Aweme aweme = App.api().getAwemeDetail(awemeId, parseUrl);
-                if (aweme == null) {
-                    String diagnostic = App.api().lastDiagnostic;
-                    finishError(diagnostic == null || diagnostic.isEmpty() ? "未获取到作品信息" : diagnostic);
-                    return;
-                }
-                ui.post(() -> {
-                    if (b == null) {
-                        return;
-                    }
-                    handledClipboardLink = parseUrl;
-                    hideLoading();
-                    bind(aweme);
-                });
-            } catch (Exception e) {
-                finishError(getString(R.string.network_error,
-                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        App.parser().parse(text, result -> ui.post(() -> {
+            if (b == null) {
+                return;
             }
-        });
+            if (result != null && result.success && result.data != null) {
+                handledClipboardLink = parseUrl;
+                hideLoading();
+                if (result.data.douyinAweme != null) {
+                    bind(result.data.douyinAweme);
+                } else {
+                    finishError("暂不支持展示该平台结果");
+                }
+                return;
+            }
+            String code = result == null ? "" : result.errorCode;
+            String message = result == null || result.errorMessage == null
+                    || result.errorMessage.trim().isEmpty()
+                    ? "解析失败，请稍后重试" : result.errorMessage;
+            if (XhsParserAdapter.ERROR_NOT_INTEGRATED.equals(code)) {
+                showXhsNotIntegrated(message);
+            } else {
+                finishError(message);
+            }
+        }));
+    }
+
+    /** 未接入平台明确提示，不渲染任何伪造结果。 */
+    private void showXhsNotIntegrated(String message) {
+        if (b == null) {
+            return;
+        }
+        hideLoading();
+        b.resultCard.setVisibility(View.GONE);
+        b.errorCard.setVisibility(View.VISIBLE);
+        b.errorText.setText(message == null || message.trim().isEmpty()
+                ? getString(R.string.xhs_not_integrated) : message);
+    }
+
+    /** 兼容原有抖音错误文案测试；未知域名仍保持明确拒绝，不误判为其他平台。 */
+    private int legacyValidationMessageRes(PlatformRouteResult route) {
+        switch (route.error) {
+            case EMPTY:
+                return R.string.parse_link_empty;
+            case MULTIPLE_URLS:
+                return R.string.parse_link_mixed;
+            case UNSUPPORTED_HOST:
+                return R.string.parse_link_non_douyin;
+            case INVALID_URL:
+            case UNSUPPORTED_SCHEME:
+            case USERINFO_NOT_ALLOWED:
+            case INVALID_PORT:
+            default:
+                return R.string.parse_link_invalid_format;
+        }
     }
 
     private void finishError(String message) {
@@ -522,6 +556,7 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         record.quality = quality == null || quality.ratio == null ? "" : quality.ratio.toUpperCase(Locale.ROOT);
         record.imageCount = aweme.album == null ? 0 : aweme.album.count();
         record.time = System.currentTimeMillis();
+        record.platform = com.douyinparse.app.core.platform.PlatformType.DOUYIN.id;
         HistoryStore.add(appContext, record);
     }
 
@@ -694,9 +729,13 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
                 String title = current.desc == null || current.desc.trim().isEmpty()
                         ? base
                         : current.desc.trim() + " · " + (index + 1);
-                tasks.add(new DownloadCenter.Task(current.album.urls.get(index),
-                        base + "_" + String.format(Locale.CHINA, "%02d", index + 1),
-                        current.coverUrl, title, kind));
+                String mediaUrl = current.album.urls.get(index);
+                String ext = DownloadNamingPolicy.resolveExtension(mediaUrl,
+                        kind == DownloadCenter.Kind.IMAGE ? ".jpg" : ".mp4");
+                tasks.add(new DownloadCenter.Task(mediaUrl,
+                        DownloadNamingPolicy.generateCandidate(ext),
+                        current.coverUrl, title, kind, PlatformType.DOUYIN, ext,
+                        DownloadNamingPolicy.folderFor(PlatformType.DOUYIN)));
             }
         } else {
             Quality quality = selectedQuality();
@@ -704,8 +743,12 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
                 toast("没有可用的视频地址");
                 return;
             }
-            tasks.add(new DownloadCenter.Task(quality.url, base + "_" + quality.ratio,
-                    current.coverUrl, current.desc, DownloadCenter.Kind.VIDEO));
+            String videoExt = DownloadNamingPolicy.resolveExtension(quality.url, ".mp4");
+            tasks.add(new DownloadCenter.Task(quality.url,
+                    DownloadNamingPolicy.generateCandidate(videoExt),
+                    current.coverUrl, current.desc, DownloadCenter.Kind.VIDEO,
+                    PlatformType.DOUYIN, videoExt,
+                    DownloadNamingPolicy.folderFor(PlatformType.DOUYIN)));
         }
         lastDownloadResult = null;
         beginDownloadTasks(tasks);
@@ -926,14 +969,20 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         String fileBaseName = name + "_single";
 
         List<DownloadCenter.Task> tasks = new ArrayList<>();
-        tasks.add(new DownloadCenter.Task(url, fileBaseName, cover, title,
-                DownloadCenter.Kind.IMAGE));
+        String imageExt = DownloadNamingPolicy.resolveExtension(url, ".jpg");
+        tasks.add(new DownloadCenter.Task(url,
+                DownloadNamingPolicy.generateCandidate(imageExt), cover, title,
+                DownloadCenter.Kind.IMAGE, PlatformType.DOUYIN, imageExt,
+                DownloadNamingPolicy.folderFor(PlatformType.DOUYIN)));
 
         if (current != null && current.isAlbum() && current.album != null) {
             String videoUrl = current.album.liveVideoPairAt(index, url);
             if (videoUrl != null && !videoUrl.equals(url)) {
-                tasks.add(new DownloadCenter.Task(videoUrl, fileBaseName, cover, title,
-                        DownloadCenter.Kind.VIDEO));
+                String liveExt = DownloadNamingPolicy.resolveExtension(videoUrl, ".mp4");
+                tasks.add(new DownloadCenter.Task(videoUrl,
+                        DownloadNamingPolicy.generateCandidate(liveExt), cover, title,
+                        DownloadCenter.Kind.VIDEO, PlatformType.DOUYIN, liveExt,
+                        DownloadNamingPolicy.folderFor(PlatformType.DOUYIN)));
             }
         }
 
@@ -952,9 +1001,9 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         }
         CharSequence text = manager.getPrimaryClip().getItemAt(0).coerceToText(requireContext());
         String raw = text == null ? "" : text.toString();
-        DouyinLinks.ValidationResult validation = DouyinLinks.validate(raw);
-        if (!validation.isValid()) {
-            toast(getString(validation.messageRes()));
+        PlatformRouteResult route = App.parser().inspect(raw);
+        if (!route.isSuccess()) {
+            toast(getString(legacyValidationMessageRes(route)));
             return;
         }
         if (b != null) {
@@ -962,7 +1011,7 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
             b.inputText.setSelection(0);
             b.inputText.scrollTo(0, 0);
             clipboardLink = null;
-            handledClipboardLink = validation.normalizedUrl;
+            handledClipboardLink = route.normalizedUrl;
             b.clipboardHint.setVisibility(View.GONE);
         }
     }
@@ -1049,8 +1098,8 @@ public class ParseFragment extends Fragment implements ImagePreviewDialogFragmen
         if (raw.equals(cachedClipRawText)) {
             return cachedClipLink;
         }
-        DouyinLinks.ValidationResult validation = DouyinLinks.validate(raw);
-        String link = validation.isValid() ? validation.normalizedUrl : null;
+        PlatformRouteResult route = App.parser().inspect(raw);
+        String link = route.isSuccess() ? route.normalizedUrl : null;
         cachedClipRawText = raw;
         cachedClipLink = link;
         return link;
