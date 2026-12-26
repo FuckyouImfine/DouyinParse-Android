@@ -17,4 +17,5 @@ captures/
 *.log
 *.hprof
 .kotlin/
+.agents/
 verification/out/
