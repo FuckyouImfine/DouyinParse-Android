@@ -1,5 +1,35 @@
 # 更新日志
 
+## 未发布（Phase 2 开发分支，2026-12-26）
+
+> 本批次位于 `feature/xhs-integration-phase2`，版本号仍为 `1.4.0`（versionCode 20），尚未替换 v1.4.0 正式发布版本。
+
+### 新增
+
+- 接入小红书独立解析引擎与统一平台识别，复用解析页、历史、下载与设置入口，并保持抖音/小红书 Cookie 与缓存隔离。
+- 新增解析缓存层：L1 内存缓存（16 条）、L2 SQLite 缓存（100 条、总容量上限 20MB）、单条上限 5MB、元数据 TTL 7 天与硬保留 30 天，包含 SingleFlight、短链别名解析、校验与过期策略。
+- 新增下载任务工厂、文件命名安全策略及对应回归测试。
+- 新增浅色设计系统与批量 UI 重构：仅保留浅色主题，设置页账号卡片合并登录/平台状态/Cookie 管理，底部悬浮胶囊导航保持现有布局。
+
+### 修复与优化
+
+- 加强下载重定向/响应头校验、DNS 与 URL 校验、WebView Cookie 生命周期与域名隔离。
+- 统一 User-Agent 为桌面 Chrome 159；改进 Cookie 输入解析与裸 session 值支持。
+- 新增批量解析边界与多链接拦截、预览保存解耦、Live 图片联合下载及测试覆盖。
+
+### 验证
+
+- `gradlew clean`：成功（15s）。
+- `gradlew assembleRelease`：成功（29s），Release APK 使用本地发布密钥签名，APK Signature Scheme v2 校验通过。
+- JVM / Robolectric：49 suites / 315 tests，0 failures / 0 errors / 0 skipped。
+- P1 真机回归 V1.0：主体 23 项中 16 PASS / 2 FAIL / 5 BLOCKED，另 C-07 NOT APPLICABLE；**P1 真机验收 NOT PASS**（设备 vivo V2118A，Android 14 / OriginOS 4）。
+
+### 已知问题
+
+- C-05 短链别名未落库：强停后离线重启同一短链返回“短链接重定向失败”。
+- F-02 刷新中清空输入：刷新完成后覆盖旧缓存，旧缓存保护失效。
+- C-06 小红书在线新笔记受 Cookie 失效/接口空数据影响未完成真机验证（缓存持久化与平台隔离已通过）。
+
 ## v1.4.0（2026-12-16）
 
 ### 新增

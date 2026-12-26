@@ -13,7 +13,9 @@
 [![Java](https://img.shields.io/badge/Java-17-6C5CE7)](https://openjdk.org)
 [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-当前版本 **1.4.0**（versionCode 20）。[下载 APK](https://github.com/FuckyouImfine/DouyinParse-Android/releases/latest) · [GitHub 仓库](https://github.com/FuckyouImfine/DouyinParse-Android)
+公开 Release 当前版本 **1.4.0**（versionCode 20）。[下载 APK](https://github.com/FuckyouImfine/DouyinParse-Android/releases/latest) · [GitHub 仓库](https://github.com/FuckyouImfine/DouyinParse-Android)
+
+> 开发分支 `feature/xhs-integration-phase2` 包含尚未正式发布的 Phase 2 改动：小红书解析接入、L1/L2 解析缓存和浅色 UI 重构。该分支尚未通过 P1 真机回归验收，不覆盖现有 v1.4.0 正式发布版本。
 
 ## 基于上游
 
@@ -35,7 +37,9 @@
 - **清晰度**：按接口返回的码率/分辨率生成清晰度分段，默认选择最高可用档位。
 - **下载**：视频保存到 `Movies/猫の梦`，图片保存到 `Pictures/猫の梦`；下载任务以独立卡片展示，开始时从底部弹层直接弹出，支持多任务、实时进度、速度和失败原因。
 - **图集多选**：长按进入多选，按选中张数批量保存。
-- **全屏预览**：4.0 暗夜液态玻璃界面，支持左右切换、缩放拖动、下滑关闭、页码指示和当前图片保存。
+- **全屏预览**：浅色主题界面，支持左右切换、缩放拖动、下滑关闭、页码指示和当前图片保存。
+- **小红书支持（开发分支）**：自动识别小红书链接并复用统一解析、历史、下载和设置入口；小红书登录与 Cookie 保持独立管理。
+- **解析缓存（开发分支）**：L1 内存缓存（最多 16 条）+ L2 SQLite 持久化缓存（最多 100 条、总容量上限 20MB），元数据 TTL 7 天、硬保留 30 天，参数集中在 `ParseCachePolicy`。
 - **保存不打断浏览**：预览页点击「保存这张」后加入下载队列并弹出轻量提示，不关闭预览、不自动跳转下载页，可连续保存多张并继续浏览。
 - **Live 图保存与预览**：预览 Live 内容时静音循环播放，轻点画面或「实况」徽标暂停 / 继续；保存时同时提交静态封面与实况视频下载任务，复用统一下载中心。
 - **历史**：本地保存最近 50 条，按今天 / 昨天 / 更早分组，支持搜索、重新解析、单条删除和清空。
@@ -63,8 +67,11 @@ app/src/main/java/com/douyinparse/app/
 │   ├── DouyinApi.java             # 组参、签名、请求、风控诊断、账号资料
 │   ├── DouyinParser.java          # 作品字段提取
 │   └── Aweme.java  Quality.java  Album.java
+├── cache/                         # L1/L2 解析缓存、SingleFlight 与缓存策略
+├── douyin/  xhs/                  # 抖音 / 小红书独立解析适配层
+├── download/                      # 下载任务工厂与文件命名策略
 ├── history/                       # 本地历史记录
-├── ui/                            # 解析 / 历史 / 设置 / 登录 / Cookie 教程
+├── ui/                            # 解析 / 历史 / 设置 / 登录 / Cookie 教程（仅浅色主题）
 ├── util/                          # Prefs、格式化、下载、剪贴板、二维码
 └── verification/                  # JVM 对照程序（不参与打包）
 ```
@@ -121,15 +128,13 @@ cp keystore.properties.example keystore.properties
 
 ## 测试
 
-当前共 61 个 JVM / Robolectric 用例：
+当前共 **49 个测试套件 / 315 个用例**，全部通过：
 
-- `UiSmokeTest`：三页切换、视频与图集渲染、清晰度切换、文案复制过滤、多选、Cookie 状态、输入框长链接、抖音链接白名单校验与解析交互。
-- `PreviewSaveBehaviorTest`：预览单张保存不关闭页面、不跳转下载页、连续保存、Live 图联合提交与下载忙时排队。
-- `DouyinLinksTest`：合法短链、非法域名、伪造域名、参数伪装、空输入与混入其他平台链接。
-- `LoginSmokeTest`：扫码 / 短信登录切换、原生二维码面板、Cookie 抓取、手动粘贴与长 Cookie 输入。
-- `CookieMaskTest`、`CookieTutorialTest`：Cookie 脱敏、教程页。
-- `DownloadCardTest`、`DownloadSheetTest`：下载卡片进度与底部弹层。
-- `CaptionUtilsTest`、`HistoryStoreTest`、`QrCodecTest`、`ScreenshotTest`。
+- `UiSmokeTest`、`DesignSystemTest`、`Batch2LayoutGuardTest`：三页切换、浅色设计系统、布局与解析交互。
+- `ParseCacheUiTest`、`cache/`：L1/L2 缓存、SingleFlight、缓存持久化与一致性测试。
+- `Phase2XhsParsingTest`、`Phase2XhsUiTest`、`xhs/`：小红书解析、隔离与 UI 测试。
+- `Phase2SecurityTest`、`Phase2DownloadNamingTest`、`download/`：安全校验与下载命名策略。
+- `PreviewSaveBehaviorTest`、`LoginSmokeTest`、`DownloadCardTest`、`DownloadSheetTest`、`HistoryStoreTest`、`CaptionUtilsTest`、`CookieMaskTest`、`CookieTutorialTest`、`QrCodecTest`、`ScreenshotTest` 等。
 
 `ScreenshotTest` 会用 Robolectric 把真实布局渲染到 `app/build/screenshots/`，用于没有模拟器时检查 UI。
 
@@ -137,6 +142,7 @@ cp keystore.properties.example keystore.properties
 
 - 抖音接口和签名会变化，解析失败属于正常现象；失败时解析页会显示诊断信息。
 - 抖音短链校验目前基于分享链接本身的 `hostname` 白名单；短链跳转后的最终目标地址二次校验尚未实现，因为现有 `DouyinApi` 不暴露跳转后的最终 URL，修改会触及解析与网络核心逻辑。
+- 当前 Phase 2 开发分支尚未通过 P1 真机回归验收：C-05 短链别名强停后离线命中、F-02 刷新中清空输入保护为已知 FAIL，修复前不替换 v1.4.0 正式版。
 - 开发机 IP 可能被风控，真实接口联调通常需要手机上的有效登录 Cookie。
 - 未做模拟器安装测试；界面正确性主要由 Robolectric 和离线截图覆盖，装机后以真机为准。
 - 本项目不提供批量抓取、去水印二次分发或商业使用能力。
