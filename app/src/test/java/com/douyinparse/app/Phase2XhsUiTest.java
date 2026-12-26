@@ -107,7 +107,7 @@ public class Phase2XhsUiTest {
         Set<String> extensions = new HashSet<>();
         for (DownloadCenter.TaskState task : state.tasks) {
             assertEquals(PlatformType.XHS, task.platformType);
-            assertEquals("红书解析", task.targetDirectory);
+            assertEquals("猫の梦", task.targetDirectory);
             assertEquals(DownloadCenter.Kind.IMAGE, task.mediaType);
             assertTrue("文件名必须符合 IMG_#####.<ext>: " + task.name,
                     task.name.matches("^IMG_\\d{5}\\.(jpg|png)$"));
@@ -161,7 +161,7 @@ public class Phase2XhsUiTest {
         assertEquals(1, state.tasks.size());
         assertEquals(DownloadCenter.Kind.VIDEO, state.tasks.get(0).kind);
         assertEquals(PlatformType.XHS, state.tasks.get(0).platformType);
-        assertEquals("红书解析", state.tasks.get(0).targetDirectory);
+        assertEquals("猫の梦", state.tasks.get(0).targetDirectory);
         assertTrue(state.tasks.get(0).name.matches("^IMG_\\d{5}\\.mp4$"));
         waitCenterIdle(center, 8000);
         resetCenter(center);

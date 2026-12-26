@@ -26,7 +26,7 @@ public class AlbumWaterfallSpacing extends RecyclerView.ItemDecoration {
             spanIndex = ((StaggeredGridLayoutManager.LayoutParams) params).getSpanIndex();
         }
 
-        outRect.top = spacing;
+        outRect.top = 0;
         outRect.bottom = spacing;
         if (spanIndex == 0) {
             outRect.left = 0;

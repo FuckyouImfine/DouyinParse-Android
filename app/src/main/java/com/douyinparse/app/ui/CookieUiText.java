@@ -41,7 +41,7 @@ public final class CookieUiText {
         }
         switch (status) {
             case VALID:
-                return R.color.cyan;
+                return R.color.success_quiet;
             case INVALID:
                 return R.color.danger;
             case UNVERIFIED:

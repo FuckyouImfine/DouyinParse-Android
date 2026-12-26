@@ -24,8 +24,9 @@ import com.douyinparse.app.util.Prefs;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 /**
- * 设置页（Liquid Glass 重构）：
- * - 展示两个平台独立的账号/Cookie 状态摘要，并进入独立登录页与 Cookie 管理页；
+ * 设置页（V2.0 浅色统一风格）：
+ * - 账号与登录、平台状态、Cookie 管理合并为一张账号卡片；
+ * - 保存位置按媒体类型展示，双平台共用；已移除深色模式入口；
  * - Cookie 状态全部来自 AccountServices 业务层，不直接读取或修改 Cookie 存储。
  */
 public class SettingsFragment extends Fragment {
@@ -49,7 +50,6 @@ public class SettingsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         ScreenInsets.appendBottomInset(b.settingsScroll);
-        GlassBlur.applyToBackground(b.settingsAurora, 20f);
 
         b.aboutVersion.setText(BuildConfig.VERSION_NAME);
         b.switchAutoClip.setChecked(Prefs.isAutoClipboard(requireContext()));
@@ -138,7 +138,5 @@ public class SettingsFragment extends Fragment {
         b.xhsCookieStatus.setStatus(xhs.cookieStatus);
         b.xhsCookiePreview.setText(xhs.hasCookie && !xhs.cookiePreview.isEmpty()
                 ? xhs.cookiePreview : getString(R.string.cookie_preview_empty));
-        b.settingsLoginSummary.setText("抖音 " + douyin.statusTitle
-                + " · 小红书 " + xhs.statusTitle);
     }
 }

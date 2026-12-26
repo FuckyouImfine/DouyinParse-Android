@@ -80,10 +80,33 @@ public final class XhsNetworkClient implements XhsPageFetcher {
                     continue;
                 }
                 if (code == 401 || code == 403) {
-                    throw new XhsException("XHS_COOKIE_EXPIRED", "登录状态已失效，请重新登录小红书");
+                    String retryAfter = response.header("Retry-After");
+                    String errorBody = "";
+                    ResponseBody errorResponseBody = response.body();
+                    if (errorResponseBody != null) {
+                        try {
+                            errorBody = errorResponseBody.string();
+                        } catch (IOException ignored) {
+                            errorBody = "";
+                        }
+                    }
+                    if (code == 401) {
+                        throw new XhsException("XHS_COOKIE_EXPIRED",
+                                "登录状态已失效，请重新登录小红书", null, 401, retryAfter,
+                                false, true, "COOKIE_INVALID");
+                    }
+                    throw classify403(errorBody, response.header("Location"), retryAfter);
                 }
                 if (code < 200 || code >= 300) {
-                    throw new XhsException("XHS_HTTP_ERROR", "小红书页面返回 HTTP " + code);
+                    String retryAfter = response.header("Retry-After");
+                    if (code == 429) {
+                        throw new XhsException("XHS_RATE_LIMITED",
+                                "小红书请求过于频繁，请稍后重试", null, 429, retryAfter,
+                                true, false, "RATE_LIMITED");
+                    }
+                    String category = code >= 500 ? "SERVER_ERROR" : "HTTP_ERROR";
+                    throw new XhsException("XHS_HTTP_ERROR", "小红书页面返回 HTTP " + code,
+                            null, code, retryAfter, false, false, category);
                 }
                 ResponseBody body = response.body();
                 String html = body == null ? "" : body.string();
@@ -109,5 +132,46 @@ public final class XhsNetworkClient implements XhsPageFetcher {
 
     private static boolean isXhsCookieHost(String host) {
         return "xiaohongshu.com".equals(host) || host.endsWith(".xiaohongshu.com");
+    }
+
+    /**
+     * HTTP 403 按实际响应分类，不再一律视为 Cookie 失效：
+     * 限流信号/Retry-After -> RATE_LIMITED；明确登录失效标记 -> COOKIE_INVALID；
+     * 验证/风控挑战 -> ACCESS_RESTRICTED；无明确信号 -> 普通 HTTP_FORBIDDEN。
+     */
+    static XhsException classify403(String body, String location, String retryAfter) {
+        String bodyLower = body == null ? "" : body.toLowerCase(Locale.ROOT);
+        String locationLower = location == null ? "" : location.toLowerCase(Locale.ROOT);
+        String header = retryAfter == null ? "" : retryAfter.trim();
+        if (!header.isEmpty() || containsAny(bodyLower, new String[]{
+                "访问频繁", "操作频繁", "请求过于频繁", "请稍后再试", "rate limit",
+                "too many requests", "ratelimit"})) {
+            return new XhsException("XHS_RATE_LIMITED", "小红书请求过于频繁，请稍后重试",
+                    null, 403, header, true, false, "RATE_LIMITED");
+        }
+        if (containsAny(locationLower, new String[]{"website-login", "/login"})
+                || containsAny(bodyLower, new String[]{
+                "website-login", "登录已过期", "登录失效", "登录状态已失效", "请先登录",
+                "请登录后", "未登录", "重新登录", "扫码登录", "登录已失效"})) {
+            return new XhsException("XHS_COOKIE_EXPIRED", "登录状态已失效，请重新登录小红书",
+                    null, 403, header, false, true, "COOKIE_INVALID");
+        }
+        if (containsAny(bodyLower, new String[]{
+                "captcha", "验证码", "安全验证", "滑块", "人机验证", "风控", "访问受限",
+                "security check", "challenge", "verify", "robot"})) {
+            return new XhsException("XHS_ACCESS_RESTRICTED", "小红书要求完成安全验证，已停止自动重试",
+                    null, 403, header, false, false, "ACCESS_RESTRICTED");
+        }
+        return new XhsException("XHS_HTTP_ERROR", "小红书拒绝访问（HTTP 403）",
+                null, 403, header, false, false, "HTTP_FORBIDDEN");
+    }
+
+    private static boolean containsAny(String text, String[] markers) {
+        for (String marker : markers) {
+            if (text.contains(marker)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

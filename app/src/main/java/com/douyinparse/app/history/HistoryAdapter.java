@@ -17,6 +17,7 @@ import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.databinding.ItemHistoryGroupBinding;
 import com.douyinparse.app.databinding.ItemHistoryHeaderBinding;
 import com.douyinparse.app.databinding.ItemHistoryRowBinding;
+import com.douyinparse.app.xhs.parser.XhsHtmlParser;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -177,7 +178,10 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             String typeText = record.isAlbum()
                     ? context.getString(R.string.type_album)
                     : context.getString(R.string.type_video);
-            rowBinding.historyType.setText((xhs ? "小红书" : "抖音") + " · " + typeText);
+            rowBinding.historyType.setText(typeText);
+            rowBinding.historyType.setContentDescription(
+                    (xhs ? context.getString(R.string.platform_xhs) : context.getString(R.string.platform_douyin))
+                            + " · " + typeText);
 
             String metaType;
             if (record.isAlbum()) {
@@ -196,10 +200,14 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     ? (xhs ? "小红书用户" : "抖音用户") : record.author;
             rowBinding.historyMeta.setText(author + " · " + metaType + " · " + time);
 
-            rowBinding.historyThumb.setImageDrawable(null);
-            if (record.coverUrl != null && !record.coverUrl.isEmpty()) {
+            rowBinding.historyThumb.setImageResource(R.drawable.bg_cover_placeholder);
+            String coverUrl = normalizeCoverUrl(record.coverUrl);
+            if (!coverUrl.isEmpty()) {
                 Glide.with(rowBinding.historyThumb)
-                        .load(record.coverUrl)
+                        .load(coverUrl)
+                        .placeholder(R.drawable.bg_cover_placeholder)
+                        .error(R.drawable.bg_cover_placeholder)
+                        .fallback(R.drawable.bg_cover_placeholder)
                         .centerCrop()
                         .into(rowBinding.historyThumb);
             }
@@ -214,6 +222,21 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                 }
                 return true;
             });
+        }
+
+        private static String normalizeCoverUrl(String coverUrl) {
+            if (coverUrl == null) {
+                return "";
+            }
+            String trimmed = coverUrl.trim();
+            if (trimmed.startsWith("http://")) {
+                // 兼容旧历史里的明文 urlPre：统一转换到 HTTPS 稳定图源，避免被明文策略拦截。
+                String stable = XhsHtmlParser.stableImageUrl(trimmed);
+                if (!stable.isEmpty()) {
+                    return stable;
+                }
+            }
+            return trimmed;
         }
 
         private int dp(int value) {

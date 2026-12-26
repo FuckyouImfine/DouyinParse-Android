@@ -28,14 +28,14 @@ public class Phase2DownloadNamingTest {
 
     @Test
     public void xhsAndDouyinUseUnifiedFiveDigitNamingAndSeparateFolders() {
-        assertEquals("红书解析", DownloadNamingPolicy.folderFor(PlatformType.XHS));
+        assertEquals("猫の梦", DownloadNamingPolicy.folderFor(PlatformType.XHS));
         assertEquals("猫の梦", DownloadNamingPolicy.folderFor(PlatformType.DOUYIN));
 
         DownloadCenter.Task xhsImage = new DownloadCenter.Task(
                 "https://sns-img-bd.xhscdn.com/abc.png?x=1", "笔记标题.jpg", "",
                 "标题", DownloadCenter.Kind.IMAGE, PlatformType.XHS, ".png", null);
         assertTrue(xhsImage.name.matches("^IMG_\\d{5}\\.png$"));
-        assertEquals("红书解析", xhsImage.targetDirectory);
+        assertEquals("猫の梦", xhsImage.targetDirectory);
         assertEquals(PlatformType.XHS, xhsImage.platformType);
         assertEquals(DownloadCenter.Kind.IMAGE, xhsImage.mediaType);
         assertEquals("标题", xhsImage.title);

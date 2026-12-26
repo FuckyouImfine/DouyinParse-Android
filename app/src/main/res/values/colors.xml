@@ -1,91 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 品牌色：仅用于主操作、选中态和少量强调 -->
-    <color name="brand">#6C5CE7</color>
-    <color name="brand_dark">#5848D6</color>
-    <color name="brand_2">#9A8BFF</color>
-    <color name="brand_soft">#EFECFF</color>
-    <color name="on_brand">#FFFFFF</color>
-    <color name="brand_container">#E7E2FF</color>
-    <color name="on_brand_container">#241A55</color>
-
-    <!-- 语义状态色 -->
-    <color name="cyan">#1F9D44</color>
-    <color name="cyan_light">#34C759</color>
-    <color name="cyan_soft">#E9F8EF</color>
-    <color name="success">#1F9D44</color>
-    <color name="success_soft">#E9F8EF</color>
-    <color name="warn">#A86400</color>
-    <color name="warn_soft">#FFF4E0</color>
-    <color name="danger">#D70015</color>
-    <color name="danger_soft">#FFECEA</color>
-
-    <!-- iOS 风格中性背景与文字 -->
-    <color name="bg">#F2F2F7</color>
+    <!-- 设计系统 v1.0 · 浅色语义 Token（数值来自 DESIGN_SYSTEM.md） -->
+    <color name="bg">#F5F4EF</color>
     <color name="surface">#FFFFFF</color>
-    <color name="surface_2">#F2F2F7</color>
-    <color name="surface_variant">#F2F2F7</color>
-    <color name="line">#E5E5EA</color>
-    <color name="outline">#D1D1D6</color>
-    <color name="separator">#C6C6C8</color>
-    <color name="hairline">#1F3C3C43</color>
+    <color name="surface_2">#F0EEF5</color>
+    <color name="surface_3">#E8E5F1</color>
+    <color name="surface_variant">@color/surface_2</color>
 
-    <color name="ink">#000000</color>
-    <color name="ink_2">#5F5E6B</color>
-    <color name="ink_3">#8E8E93</color>
-    <color name="text_primary">#000000</color>
-    <color name="text_secondary">#5F5E6B</color>
-    <color name="chip_bg">#EFECFF</color>
-    <color name="overlay">#66000000</color>
+    <color name="ink">#191821</color>
+    <color name="ink_2">#5E5B6B</color>
+    <color name="ink_3">#6B6878</color>
+    <color name="text_primary">@color/ink</color>
+    <color name="text_secondary">@color/ink_2</color>
+
+    <color name="line">#E7E4EE</color>
+    <color name="outline">#D4D0DE</color>
+    <color name="separator">@color/line</color>
+    <color name="hairline">#1F191821</color>
+
+    <!-- 品牌 -->
+    <color name="brand">#6252DB</color>
+    <color name="brand_loading">#8B7EE6</color>
+    <color name="brand_pressed">#5141C4</color>
+    <color name="brand_dark">@color/brand_pressed</color>
+    <color name="brand_2">#8A7FE8</color>
+    <color name="brand_soft">@color/brand_container</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="brand_container">#EBE7FF</color>
+    <color name="on_brand_container">#261C5E</color>
+
+    <!-- 状态语义及容器 -->
+    <color name="success">#177A40</color>
+    <color name="success_container">#E5F5EB</color>
+    <color name="success_soft">@color/success_container</color>
+    <color name="success_quiet">#3E7A58</color>
+    <color name="success_quiet_container">#E8F3EC</color>
+    <color name="cyan">@color/success</color>
+    <color name="cyan_light">@color/success</color>
+    <color name="cyan_soft">@color/success_container</color>
     <color name="on_cyan">#FFFFFF</color>
+    <color name="warn">#8D5A08</color>
+    <color name="warn_container">#FFF2DB</color>
+    <color name="warn_soft">@color/warn_container</color>
+    <color name="danger">#BE222A</color>
+    <color name="danger_container">#FCEAE9</color>
+    <color name="danger_line">#E8B5B2</color>
+    <color name="danger_soft">@color/danger_container</color>
+
+    <!-- 平台徽标 -->
+    <color name="douyin_solid">#24232A</color>
+    <color name="douyin_soft">#1424232A</color>
+    <color name="xhs_solid">#D9344F</color>
+    <color name="xhs_soft">#14D9344F</color>
+
+    <!-- 基础/遮罩 -->
     <color name="white">#FFFFFF</color>
     <color name="black">#000000</color>
-    <color name="scrim">#66000000</color>
+    <color name="overlay">#66000000</color>
+    <color name="overlay_soft">#33000000</color>
+    <color name="scrim">#75121019</color>
     <color name="launcher_background">#4A3A6E</color>
 
-    <!-- 悬浮导航 / 弹层材质 -->
-    <color name="glass_top">#F2FFFFFF</color>
-    <color name="glass_bottom">#E6FFFFFF</color>
-    <color name="glass_stroke">#D9FFFFFF</color>
-    <color name="glass_field">#F2F2F7</color>
-    <color name="glass_button">#F2F2F7</color>
-    <color name="glass_icon">#E9E9EB</color>
-    <color name="tabbar_solid">#D9FFFFFF</color>
-    <color name="tabbar_stroke">#CCFFFFFF</color>
-    <color name="tab_pill">#FFFFFF</color>
-    <color name="liquid_outer_tint">#99FFFFFF</color>
-    <color name="liquid_pill_tint">#CCEFEAFF</color>
-    <color name="liquid_edge">#80FFFFFF</color>
-    <color name="liquid_pill_edge">#406C5CE7</color>
-    <color name="segment_track">#14767680</color>
+    <!-- 禁用态（统一 42% 不透明度） -->
+    <color name="brand_disabled">#6B6252DB</color>
+    <color name="on_brand_disabled">#6BFFFFFF</color>
+    <color name="ink_disabled">#6B191821</color>
+    <color name="danger_disabled">#6BBE222A</color>
+    <color name="brand_container_disabled">#6BEBE7FF</color>
+    <color name="danger_container_disabled">#6BFCEAE9</color>
 
-    <!-- 清晰度分段选择器位于 res/color/qchip_*.xml -->
-    <color name="qchip_checked_bg">#FFFFFF</color>
-    <color name="qchip_checked_text">#5848D6</color>
+    <!-- 涟漪/状态底色 -->
+    <color name="ripple_on_brand">#33FFFFFF</color>
+    <color name="ripple_surface">#146252DB</color>
+    <color name="ripple_brand">#1F6252DB</color>
+    <color name="ripple_danger">#1FBE222A</color>
+
+    <!-- 选择控件 -->
+    <color name="qchip_checked_bg">@color/surface</color>
+    <color name="qchip_checked_text">@color/brand</color>
+    <color name="segment_track">@color/surface_2</color>
 
     <!-- 选中 / 多选 -->
-    <color name="pick_ring">#F26C5CE7</color>
+    <color name="pick_ring">@color/brand</color>
     <color name="tile_dim">#52000000</color>
-    <color name="icon_soft_purple">#1A6C5CE7</color>
-    <color name="icon_soft_orange">#1FFF9F0A</color>
-    <color name="icon_soft_green">#1F34C759</color>
+    <color name="icon_soft_purple">@color/brand_container</color>
+    <color name="icon_soft_orange">@color/warn_container</color>
+    <color name="icon_soft_green">@color/success_container</color>
+    <color name="chip_bg">@color/brand_container</color>
 
-    <!-- iOS 26 Liquid Glass 登录/Cookie 管理 -->
-    <color name="glass_panel_top">#D9FFFFFF</color>
-    <color name="glass_panel_bottom">#99FFFFFF</color>
-    <color name="glass_inset">#80FFFFFF</color>
-    <color name="glass_stroke_strong">#E6FFFFFF</color>
-    <color name="glass_shadow">#146C5CE7</color>
-    <color name="douyin_solid">#1C1C22</color>
-    <color name="douyin_soft">#141C1C22</color>
-    <color name="xhs_solid">#E63B5A</color>
-    <color name="xhs_soft">#14E63B5A</color>
-    <color name="pill_danger_bg">#FFECEA</color>
-    <color name="pill_neutral_bg">#ECECF2</color>
-    <color name="pill_neutral_text">#5F5E6B</color>
-    <color name="overlay_soft">#33000000</color>
+    <!-- 兼容旧布局的语义别名：统一指向实体色/新 Token，不再提供玻璃或半透明材质 -->
+    <color name="glass_top">@color/surface</color>
+    <color name="glass_bottom">@color/surface</color>
+    <color name="glass_stroke">@color/line</color>
+    <color name="glass_field">@color/surface_2</color>
+    <color name="glass_button">@color/surface_2</color>
+    <color name="glass_icon">@color/surface_2</color>
+    <color name="glass_panel_top">@color/surface</color>
+    <color name="glass_panel_bottom">@color/surface</color>
+    <color name="glass_inset">@color/surface_2</color>
+    <color name="glass_stroke_strong">@color/line</color>
+    <color name="glass_shadow">#00000000</color>
+    <color name="tabbar_solid">@color/surface</color>
+    <color name="tabbar_stroke">@color/line</color>
+    <color name="tab_pill">@color/brand_container</color>
+    <color name="liquid_outer_tint">@color/surface</color>
+    <color name="liquid_pill_tint">@color/brand_container</color>
+    <color name="liquid_edge">@color/line</color>
+    <color name="liquid_pill_edge">@color/brand</color>
+    <color name="pill_danger_bg">@color/danger_container</color>
+    <color name="pill_neutral_bg">@color/surface_2</color>
+    <color name="pill_neutral_text">@color/ink_3</color>
 
-    <!-- 小红书登录页：复用原始 xhs-downloader-android 原生登录 UI 的 iOS 配色 -->
+    <!-- 小红书登录页：复用原始 xhs-downloader-android 原生登录 UI 的 iOS 配色（本批不改） -->
     <color name="xhs_login_canvas">#F6F7F9</color>
     <color name="xhs_login_accent">#D92038</color>
     <color name="xhs_login_text_primary">#17212E</color>
@@ -96,4 +122,7 @@
     <color name="xhs_login_selection_surface">#FFF0F2</color>
     <color name="xhs_login_selection_pressed">#FFE3E7</color>
     <color name="xhs_login_ok">#146C3B</color>
+    <!-- 第二批：解析首页与结果卡媒体叠加（来自确认稿 v1.0） -->
+    <color name="media_overlay">#A813121B</color>
+    <color name="album_selected_overlay">#386252DB</color>
 </resources>

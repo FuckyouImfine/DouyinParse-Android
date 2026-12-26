@@ -123,9 +123,9 @@ public final class DownloadNamingPolicy {
         return fileName != null && fileName.matches("^IMG_\\d{5}\\.[a-z0-9]{1,10}$");
     }
 
-    /** 平台保存目录：抖音「猫の梦」、小红书「红书解析」。 */
+    /** 统一媒体保存目录：抖音与小红书共用「猫の梦」，按媒体类型由系统分入 Movies / Pictures。 */
     public static String folderFor(PlatformType platformType) {
-        return platformType == PlatformType.XHS ? "红书解析" : "猫の梦";
+        return "猫の梦";
     }
 
     /**

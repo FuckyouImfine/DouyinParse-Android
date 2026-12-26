@@ -55,6 +55,8 @@ public class DownloadCenter {
         public final String fileExtension;
         public final String targetDirectory;
         public final String taskId;
+        /** 可选：来源解析缓存键，仅用于下载失败时标记媒体 URL 可能失效。 */
+        public final String cacheKey;
 
         public Task(String url, String name, Kind kind) {
             this(url, name, null, name, kind);
@@ -70,6 +72,14 @@ public class DownloadCenter {
 
         public Task(String url, String name, String coverUrl, String title, Kind kind,
                     PlatformType platformType, String fileExtension, String targetDirectory) {
+            this(url, name, coverUrl, title, kind, platformType, fileExtension,
+                    targetDirectory, "");
+        }
+
+        public Task(String url, String name, String coverUrl, String title, Kind kind,
+                    PlatformType platformType, String fileExtension, String targetDirectory,
+                    String cacheKey) {
+            this.cacheKey = cacheKey == null ? "" : cacheKey.trim();
             this.url = url;
             this.coverUrl = coverUrl == null ? "" : coverUrl;
             String rawName = name == null ? "" : name.trim();
@@ -106,6 +116,7 @@ public class DownloadCenter {
         public final String fileExtension;
         public final String targetDirectory;
         public final String taskId;
+        public final String cacheKey;
 
         public ItemStatus status = ItemStatus.WAITING;
         public ItemStatus downloadStatus = ItemStatus.WAITING;
@@ -121,6 +132,10 @@ public class DownloadCenter {
         public boolean mediaLibraryVisibilityConfirmed;
         public String publishState = "";
         public String diagnostic = "";
+        /** 下载失败时的 HTTP 状态码（0 表示非 HTTP 失败）。 */
+        public int httpStatus;
+        /** 401/403/410 时标记媒体链接可能已失效，仅提示刷新，不自动解析或删除缓存。 */
+        public boolean mediaUrlMaybeStale;
 
         // 仅后台线程用于计算速度，不参与界面拷贝。
         long lastTick;
@@ -138,6 +153,7 @@ public class DownloadCenter {
             this.fileExtension = task.fileExtension;
             this.targetDirectory = task.targetDirectory;
             this.taskId = task.taskId;
+            this.cacheKey = task.cacheKey;
         }
 
         /** 快照拷贝保留稳定 taskId，避免每次 UI 刷新变化。 */
@@ -153,6 +169,7 @@ public class DownloadCenter {
             this.fileExtension = source.fileExtension;
             this.targetDirectory = source.targetDirectory;
             this.taskId = source.taskId;
+            this.cacheKey = source.cacheKey;
         }
 
         public boolean isFinished() {
@@ -304,6 +321,8 @@ public class DownloadCenter {
                 item.mediaLibraryVisibilityConfirmed = false;
                 item.publishState = "";
                 item.diagnostic = "";
+                item.httpStatus = 0;
+                item.mediaUrlMaybeStale = false;
                 publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
 
                 try {
@@ -355,7 +374,16 @@ public class DownloadCenter {
                         item.atomicPublish = false;
                         item.diagnostic = e.getMessage() == null ? "" : e.getMessage();
                     }
-                    item.message = friendlyError(e);
+                    if (e instanceof HttpStatusException) {
+                        int status = ((HttpStatusException) e).status;
+                        item.httpStatus = status;
+                        if (status == 401 || status == 403 || status == 410) {
+                            item.mediaUrlMaybeStale = true;
+                        }
+                    }
+                    item.message = item.mediaUrlMaybeStale
+                            ? "媒体链接可能已失效，请刷新解析后重试（HTTP " + item.httpStatus + "）"
+                            : friendlyError(e);
                     lastError = item.message;
                 }
                 publishProgress(items, item.status == ItemStatus.DONE
@@ -404,6 +432,15 @@ public class DownloadCenter {
             }
             publish(finished);
         });
+    }
+
+    static final class HttpStatusException extends IOException {
+        final int status;
+
+        HttpStatusException(int status) {
+            super("HTTP " + status);
+            this.status = status;
+        }
     }
 
     static final class Stream implements Closeable {
@@ -460,7 +497,7 @@ public class DownloadCenter {
             }
             if (code < 200 || code >= 300) {
                 response.close();
-                throw new IOException("HTTP " + code);
+                throw new HttpStatusException(code);
             }
             ResponseBody body = response.body();
             if (body == null) {
@@ -567,6 +604,8 @@ public class DownloadCenter {
         target.mediaLibraryVisibilityConfirmed = source.mediaLibraryVisibilityConfirmed;
         target.publishState = source.publishState;
         target.diagnostic = source.diagnostic;
+        target.httpStatus = source.httpStatus;
+        target.mediaUrlMaybeStale = source.mediaUrlMaybeStale;
         return target;
     }
 

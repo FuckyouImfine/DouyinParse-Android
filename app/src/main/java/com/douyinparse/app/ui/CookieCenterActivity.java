@@ -119,9 +119,9 @@ public class CookieCenterActivity extends AppCompatActivity {
         boolean xhs = selectedPlatform == PlatformType.XHS;
         CookieSnapshot snapshot = repository().snapshot(selectedPlatform);
 
-        binding.cookiePlatformBadge.setText(xhs ? "红" : "抖");
-        binding.cookiePlatformBadge.setBackgroundResource(xhs
-                ? R.drawable.bg_platform_xhs : R.drawable.bg_platform_douyin);
+        binding.cookiePlatformBadge.setImageResource(xhs
+                ? R.drawable.platform_xhs : R.drawable.platform_douyin);
+        binding.cookiePlatformBadge.setContentDescription(platformName());
         binding.cookiePlatformName.setText(platformName());
         binding.cookiePlatformSubtitle.setText(xhs ? "独立存储 · 独立检测"
                 : "独立存储 · 独立检测");

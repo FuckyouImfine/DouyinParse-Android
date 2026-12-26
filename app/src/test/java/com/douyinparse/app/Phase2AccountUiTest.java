@@ -267,7 +267,8 @@ public class Phase2AccountUiTest {
                 "web_session=xhs-secret-1234567890").success);
 
         CookieCenterActivity activity = openCookieCenter(PlatformType.DOUYIN);
-        assertEquals("抖", text(activity, R.id.cookie_platform_badge));
+        assertEquals("抖音", String.valueOf(activity.findViewById(R.id.cookie_platform_badge)
+                .getContentDescription()));
         assertEquals("抖音", text(activity, R.id.cookie_platform_name));
         assertEquals("已配置，未验证", text(activity, R.id.cookie_platform_status));
         String douyinPreview = text(activity, R.id.cookie_value_preview);
@@ -278,7 +279,8 @@ public class Phase2AccountUiTest {
         MaterialButtonToggleGroup group = activity.findViewById(R.id.cookie_platform_group);
         group.check(R.id.btn_cookie_tab_xhs);
         idle();
-        assertEquals("红", text(activity, R.id.cookie_platform_badge));
+        assertEquals("小红书", String.valueOf(activity.findViewById(R.id.cookie_platform_badge)
+                .getContentDescription()));
         assertEquals("小红书", text(activity, R.id.cookie_platform_name));
         String xhsPreview = text(activity, R.id.cookie_value_preview);
         assertTrue(xhsPreview.contains("web_session="));

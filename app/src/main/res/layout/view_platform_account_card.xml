@@ -14,16 +14,13 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <TextView
+        <ImageView
             android:id="@+id/account_card_avatar"
             android:layout_width="48dp"
             android:layout_height="48dp"
-            android:background="@drawable/bg_platform_douyin"
-            android:gravity="center"
-            android:text="抖"
-            android:textColor="@color/white"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+            android:contentDescription="@string/platform_douyin"
+            android:scaleType="fitCenter"
+            android:src="@drawable/platform_douyin" />
 
         <LinearLayout
             android:layout_width="0dp"

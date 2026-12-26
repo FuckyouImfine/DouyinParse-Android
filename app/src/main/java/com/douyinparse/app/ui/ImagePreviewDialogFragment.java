@@ -42,8 +42,10 @@ import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.douyinparse.app.R;
 import com.douyinparse.app.core.Aweme;
+import com.douyinparse.app.core.model.UnifiedMediaItem;
 import com.douyinparse.app.databinding.DialogImagePreviewBinding;
 import com.douyinparse.app.databinding.ItemPreviewPageBinding;
+import com.douyinparse.app.xhs.model.XhsWorkData;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -341,8 +343,15 @@ public class ImagePreviewDialogFragment extends DialogFragment {
         if (b == null || b.previewRoot.getHeight() <= 0) {
             return;
         }
+        int rootHeight = b.previewRoot.getHeight();
         int topInset = b.previewTopBar.getBottom() + dp(18);
         int bottomInset = dp(18);
+        View bottomPanel = b.previewBottomPanel;
+        if (bottomPanel != null && bottomPanel.getHeight() > 0 && bottomPanel.getTop() > 0) {
+            // 让图片/实况的可视区域止于底部保存栏上方，避免图片被底部面板遮挡并整体偏下。
+            bottomInset = Math.max(bottomInset,
+                    rootHeight - bottomPanel.getTop() + dp(12));
+        }
         if (topInset >= 0 && bottomInset >= 0
                 && (b.previewPager.getPaddingTop() != topInset
                 || b.previewPager.getPaddingBottom() != bottomInset)) {
@@ -571,11 +580,23 @@ public class ImagePreviewDialogFragment extends DialogFragment {
             Field currentField = parent.getClass().getDeclaredField("current");
             currentField.setAccessible(true);
             Object current = currentField.get(parent);
-            if (!(current instanceof Aweme)) {
+            if (current instanceof Aweme) {
+                Aweme aweme = (Aweme) current;
+                return aweme.album == null ? null : aweme.album.liveVideoPairAt(position, url);
+            }
+            Field xhsField = parent.getClass().getDeclaredField("currentXhs");
+            xhsField.setAccessible(true);
+            Object xhs = xhsField.get(parent);
+            if (!(xhs instanceof XhsWorkData)) {
                 return null;
             }
-            Aweme aweme = (Aweme) current;
-            return aweme.album == null ? null : aweme.album.liveVideoPairAt(position, url);
+            for (UnifiedMediaItem item : ((XhsWorkData) xhs).mediaResources) {
+                if (item != null && "image".equals(item.mediaType) && url.equals(item.url)
+                        && item.hasLiveVideo()) {
+                    return item.liveVideoUrl;
+                }
+            }
+            return null;
         } catch (Throwable ignored) {
             return null;
         }

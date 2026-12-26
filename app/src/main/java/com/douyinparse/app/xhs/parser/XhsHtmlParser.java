@@ -530,7 +530,11 @@ public final class XhsHtmlParser {
         }
         String thumb = first.optString("urlPre", "");
         if (!thumb.isEmpty()) {
-            return decodeUrl(thumb);
+            // urlPre 常为明文 HTTP 的临时预览地址，会被 usesCleartextTraffic=false 拦截；
+            // 归一为 HTTPS 稳定图片地址后再作为封面/缩略图使用。
+            String stable = stableImageUrl(thumb);
+            return !stable.isEmpty() ? stable : stableImageUrl(firstNonEmpty(
+                    first.optString("urlDefault", ""), first.optString("url", "")));
         }
         String raw = firstNonEmpty(first.optString("urlDefault", ""), first.optString("url", ""));
         if (raw.isEmpty()) {
@@ -540,19 +544,89 @@ public final class XhsHtmlParser {
     }
 
     private static String liveVideoUrl(JSONObject image) {
-        JSONObject stream = image.optJSONObject("stream");
+        if (image == null) {
+            return "";
+        }
+        // 新版笔记：imageList[].livePhoto.media.stream
+        String url = streamMasterUrl(image.optJSONObject("livePhoto"));
+        if (!url.isEmpty()) {
+            return url;
+        }
+        // 旧版笔记：imageList[].stream
+        url = streamMasterUrl(image);
+        if (!url.isEmpty()) {
+            return url;
+        }
+        // 兜底：部分笔记直接给出 livePhotoVideo / liveUrl 字段
+        Object fallback = image.opt("livePhotoVideo");
+        if (fallback instanceof String) {
+            url = normalizeLiveUrl(decodeUrl((String) fallback));
+            if (!url.isEmpty()) {
+                return url;
+            }
+        }
+        fallback = image.opt("liveUrl");
+        if (fallback instanceof String) {
+            url = normalizeLiveUrl(decodeUrl((String) fallback));
+            if (!url.isEmpty()) {
+                return url;
+            }
+        }
+        return "";
+    }
+
+    /** 小红书返回的实况视频地址可能仍是 http://，统一升级为 https:// 以符合明文拦截策略。 */
+    private static String normalizeLiveUrl(String url) {
+        if (url == null) {
+            return "";
+        }
+        String trimmed = url.trim();
+        if (trimmed.regionMatches(true, 0, "http://", 0, 7)) {
+            return "https://" + trimmed.substring(7);
+        }
+        return trimmed;
+    }
+
+    private static String streamMasterUrl(JSONObject holder) {
+        if (holder == null) {
+            return "";
+        }
+        JSONObject stream = holder.optJSONObject("stream");
+        if (stream == null) {
+            JSONObject media = holder.optJSONObject("media");
+            stream = media == null ? null : media.optJSONObject("stream");
+        }
         if (stream == null) {
             return "";
         }
-        JSONArray h264 = stream.optJSONArray("h264");
-        if (h264 == null || h264.length() == 0) {
-            return "";
+        // 部分笔记按编码分组（h264/h265），部分笔记按画质档位分组（EF4/EF5/...）。
+        // 统一遍历所有数组字段，读取第一个带 masterUrl 的视频流。
+        for (Iterator<String> keys = stream.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            JSONArray array = stream.optJSONArray(key);
+            if (array == null || array.length() == 0) {
+                continue;
+            }
+            JSONObject first = array.optJSONObject(0);
+            if (first == null) {
+                continue;
+            }
+            String url = decodeUrl(first.optString("masterUrl", ""));
+            if (url.isEmpty()) {
+                JSONArray backup = first.optJSONArray("backupUrls");
+                if (backup != null && backup.length() > 0) {
+                    url = decodeUrl(backup.optString(0, ""));
+                }
+            }
+            url = normalizeLiveUrl(url);
+            if (!url.isEmpty()) {
+                return url;
+            }
         }
-        JSONObject first = h264.optJSONObject(0);
-        return first == null ? "" : decodeUrl(first.optString("masterUrl", ""));
+        return "";
     }
 
-    private static String stableImageUrl(String rawUrl) {
+    public static String stableImageUrl(String rawUrl) {
         String decoded = decodeUrl(rawUrl);
         try {
             URI uri = URI.create(decoded);

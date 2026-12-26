@@ -147,6 +147,36 @@ public class Phase2XhsParsingTest {
     }
 
     @Test
+    public void parsesLivePhotoNestedMediaStreamAndDirectFallback() throws Exception {
+        String html = galleryWithNestedLiveHtml("g2");
+        XhsWorkData data = XhsHtmlParser.parse(html,
+                "https://www.xiaohongshu.com/explore/g2", "g2");
+        assertEquals("image", data.mediaType);
+        int images = 0;
+        boolean nested = false;
+        boolean direct = false;
+        boolean tiered = false;
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if ("image".equals(item.mediaType)) {
+                images++;
+                if ("https://sns-video-hw.xhscdn.com/nested-live.mp4".equals(item.liveVideoUrl)) {
+                    nested = true;
+                }
+                if ("https://sns-video-hw.xhscdn.com/direct-live.mp4".equals(item.liveVideoUrl)) {
+                    direct = true;
+                }
+                if ("https://sns-video-qc.xhscdn.com/ef4-live.mp4".equals(item.liveVideoUrl)) {
+                    tiered = true;
+                }
+            }
+        }
+        assertEquals(3, images);
+        assertTrue(nested);
+        assertTrue(direct);
+        assertTrue(tiered);
+    }
+
+    @Test
     public void jsLiteralNormalizationHandlesUndefinedSingleQuoteTrailingCommaAndSet() throws Exception {
         String script = "window.__INITIAL_STATE__ = {"
                 + "a: undefined, b: NaN, c: 'it\\'s ok', d: [1,2,], "
@@ -518,6 +548,23 @@ public class Phase2XhsParsingTest {
                 + "{\"urlDefault\":\"https://ci.xiaohongshu.com/1040g2sg1\","
                 + "\"stream\":{\"h264\":[{\"masterUrl\":\"https://sns-video-hw.xhscdn.com/live1.mp4\"}]}},"
                 + "{\"urlDefault\":\"https://ci.xiaohongshu.com/1040g2sg2\"}"
+                + "]}}}}}"
+                + "</script></html>";
+    }
+
+    private static String galleryWithNestedLiveHtml(String workId) {
+        return "<html><script>window.__INITIAL_STATE__ = {\"note\":{\"noteDetailMap\":{\""
+                + workId + "\":{\"note\":{\"noteId\":\"" + workId + "\","
+                + "\"type\":\"normal\","
+                + "\"imageList\":["
+                + "{\"urlDefault\":\"https://ci.xiaohongshu.com/1040g2sg3\","
+                + "\"livePhoto\":{\"media\":{\"stream\":{\"h264\":["
+                + "{\"masterUrl\":\"https://sns-video-hw.xhscdn.com/nested-live.mp4\"}]}}}},"
+                + "{\"urlDefault\":\"https://ci.xiaohongshu.com/1040g2sg4\","
+                + "\"liveUrl\":\"https://sns-video-hw.xhscdn.com/direct-live.mp4\"},"
+                + "{\"urlDefault\":\"https://ci.xiaohongshu.com/1040g2sg5\",\"livePhoto\":true,"
+                + "\"stream\":{\"EF4\":[{\"masterUrl\":\"http://sns-video-qc.xhscdn.com/ef4-live.mp4\"}],"
+                + "\"EF5\":[]}}"
                 + "]}}}}}"
                 + "</script></html>";
     }

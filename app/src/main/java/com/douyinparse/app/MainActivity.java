@@ -32,7 +32,6 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityMainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
-        binding.bottomNav.setBackdropSource(binding.container);
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.getRoot(), (root, windowInsets) -> {
             Insets bars = windowInsets.getInsets(
@@ -42,9 +41,9 @@ public class MainActivity extends AppCompatActivity {
 
             ViewGroup.MarginLayoutParams navParams =
                     (ViewGroup.MarginLayoutParams) binding.bottomNav.getLayoutParams();
-            navParams.bottomMargin = dp(18) + bars.bottom;
+            navParams.bottomMargin = getResources().getDimensionPixelSize(
+                    R.dimen.bottom_nav_margin_bottom) + bars.bottom;
             binding.bottomNav.setLayoutParams(navParams);
-            binding.bottomNav.refreshBackdrop();
             return windowInsets;
         });
 
@@ -59,7 +58,6 @@ public class MainActivity extends AppCompatActivity {
         binding.bottomNav.findViewById(NAV_IDS[0]).setClickable(true);
         showTab(0);
         binding.bottomNav.setSelectedIndex(0, false);
-        binding.bottomNav.refreshBackdrop();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -89,10 +87,9 @@ public class MainActivity extends AppCompatActivity {
         }
         showTab(index);
         applyNav(index);
-        binding.bottomNav.refreshBackdrop();
     }
 
-    /** 历史页点按一条记录：切到解析页并立刻重新解析。 */
+    /** 历史页点按一条记录：切到解析页并优先读取本地解析缓存，不自动重新请求平台。 */
     public void openHistoryLink(String url) {
         if (url == null || url.trim().isEmpty()) {
             return;
@@ -134,10 +131,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void applyNav(int index) {
         binding.bottomNav.setSelectedIndex(index, true);
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
     private void handleIntent(Intent intent) {

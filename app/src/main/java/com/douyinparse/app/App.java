@@ -2,6 +2,10 @@ package com.douyinparse.app;
 
 import android.app.Application;
 
+import androidx.appcompat.app.AppCompatDelegate;
+
+import com.douyinparse.app.cache.ParseRepository;
+import com.douyinparse.app.cache.UnifiedParserEngine;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.cookie.XhsCookieProvider;
 import com.douyinparse.app.core.parser.UnifiedParser;
@@ -17,6 +21,7 @@ public class App extends Application {
     private final UnifiedParser unifiedParser = new UnifiedParser(
             new DouyinParserAdapter(api),
             new XhsParserAdapter(this, new XhsNetworkClient(), new XhsCookieProvider()));
+    private ParseRepository parseRepository;
 
     public static DouyinApi api() {
         return instance.api;
@@ -30,10 +35,20 @@ public class App extends Application {
         return instance.unifiedParser;
     }
 
+    /** 统一解析缓存仓库：抖音/小红书共用缓存框架，平台数据隔离。 */
+    public static ParseRepository cacheRepository() {
+        return instance == null ? null : instance.parseRepository;
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
+        // 全局仅浅色主题：不受系统深色模式影响。
+        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO);
         instance = this;
         api.setCookie(Prefs.getCookie(this));
+        parseRepository = new ParseRepository(this,
+                new UnifiedParserEngine(unifiedParser));
+        parseRepository.purgeHardExpired();
     }
 }

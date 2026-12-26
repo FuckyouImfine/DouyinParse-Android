@@ -1,24 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- UI v1.0 第一批：主题 Token / 颜色角色 / 字体层级 / 公共控件样式 -->
     <style name="Theme.DouyinParse.Base" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/brand</item>
         <item name="colorOnPrimary">@color/on_brand</item>
         <item name="colorPrimaryContainer">@color/brand_container</item>
         <item name="colorOnPrimaryContainer">@color/on_brand_container</item>
         <item name="colorSecondary">@color/ink_2</item>
-        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorOnSecondary">@color/surface</item>
+        <item name="colorSecondaryContainer">@color/brand_container</item>
+        <item name="colorOnSecondaryContainer">@color/on_brand_container</item>
+        <item name="colorTertiary">@color/brand</item>
+        <item name="colorOnTertiary">@color/on_brand</item>
         <item name="colorSurface">@color/surface</item>
         <item name="colorOnSurface">@color/ink</item>
         <item name="colorSurfaceVariant">@color/surface_2</item>
         <item name="colorOnSurfaceVariant">@color/ink_2</item>
-        <item name="android:colorBackground">@color/bg</item>
+        <item name="colorSurfaceContainerLowest">@color/surface</item>
+        <item name="colorSurfaceContainerLow">@color/surface</item>
+        <item name="colorSurfaceContainer">@color/surface</item>
+        <item name="colorSurfaceContainerHigh">@color/surface</item>
+        <item name="colorSurfaceContainerHighest">@color/surface_2</item>
+        <item name="colorOutline">@color/outline</item>
+        <item name="colorOutlineVariant">@color/line</item>
         <item name="colorError">@color/danger</item>
-        <item name="colorOutline">@color/line</item>
+        <item name="colorOnError">@color/white</item>
+        <item name="colorErrorContainer">@color/danger_container</item>
+        <item name="colorOnErrorContainer">@color/danger</item>
+        <item name="colorControlHighlight">@color/ripple_surface</item>
+        <item name="android:colorBackground">@color/bg</item>
         <item name="android:windowBackground">@color/bg</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/ink_2</item>
+        <item name="android:textColorHint">@color/ink_3</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.Dialog</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.App.BottomSheet</item>
         <item name="materialButtonStyle">@style/Widget.App.Button</item>
@@ -34,11 +53,18 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
     </style>
 
     <style name="ThemeOverlay.App.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/ink_2</item>
+        <item name="colorPrimary">@color/brand</item>
+        <item name="colorSurfaceContainerHigh">@color/surface</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/ink_2</item>
         <item name="android:windowBackground">@drawable/bg_dialog</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.App.Dialog</item>
         <item name="buttonBarPositiveButtonStyle">@style/Widget.App.DialogButton</item>
@@ -47,6 +73,8 @@
 
     <style name="ThemeOverlay.App.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.App.BottomSheet</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/ink</item>
     </style>
 
     <style name="Widget.App.BottomSheet" parent="Widget.Material3.BottomSheet">
@@ -54,226 +82,27 @@
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.App.Sheet</item>
     </style>
 
-    <!-- 文字样式：稳定前缘对齐，层级克制 -->
+    <!-- 文字层级：30/36 大标题 → 21–24 页面标题 → 17 区块 → 15 正文 → 13 次正文 → 12 辅助 → 11.5 元数据 -->
     <style name="TextAppearance.App.LargeTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">34sp</item>
-        <item name="android:lineHeight">41sp</item>
+        <item name="android:textSize">30sp</item>
+        <item name="android:lineHeight">36sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">-0.01</item>
     </style>
 
     <style name="TextAppearance.App.BrandTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">22sp</item>
-        <item name="android:lineHeight">28sp</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:lineHeight">27sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">-0.01</item>
     </style>
 
-    <style name="TextAppearance.App.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">17sp</item>
-        <item name="android:lineHeight">23sp</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="TextAppearance.App.GroupTitle" parent="TextAppearance.Material3.LabelMedium">
-        <item name="android:textColor">@color/ink_2</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:lineHeight">18sp</item>
-        <item name="android:textStyle">normal</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="textAllCaps">false</item>
-    </style>
-
-    <style name="TextAppearance.App.Title" parent="TextAppearance.Material3.TitleMedium">
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">17sp</item>
-        <item name="android:lineHeight">23sp</item>
-        <item name="android:textStyle">normal</item>
-    </style>
-
-    <style name="TextAppearance.App.Body" parent="TextAppearance.Material3.BodyLarge">
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">17sp</item>
-        <item name="android:lineHeight">24sp</item>
-    </style>
-
-    <style name="TextAppearance.App.Subtitle" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:textColor">@color/ink_2</item>
-        <item name="android:textSize">15sp</item>
-        <item name="android:lineHeight">21sp</item>
-    </style>
-
-    <style name="TextAppearance.App.Caption" parent="TextAppearance.Material3.BodySmall">
-        <item name="android:textColor">@color/ink_2</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:lineHeight">18sp</item>
-    </style>
-
-    <style name="TextAppearance.App.Label" parent="TextAppearance.Material3.LabelMedium">
-        <item name="android:textColor">@color/ink_3</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:lineHeight">18sp</item>
-    </style>
-
-    <!-- 卡片：iOS Inset Grouped，不堆叠渐变、描边和重阴影 -->
-    <style name="Widget.App.Glass" parent="">
-        <item name="android:background">@drawable/bg_glass_card</item>
-        <item name="android:elevation">0dp</item>
-        <item name="android:outlineProvider">background</item>
-        <item name="android:clipToOutline">true</item>
-    </style>
-
-    <style name="Widget.App.GroupCard" parent="Widget.App.Glass">
-        <item name="android:background">@drawable/bg_group_card</item>
-    </style>
-
-    <!-- 主按钮：52dp 高、16dp 圆角、稳定实心强调 -->
-    <style name="Widget.App.Button" parent="Widget.Material3.Button">
-        <item name="backgroundTint">@color/brand</item>
-        <item name="android:textColor">@color/on_brand</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0</item>
-        <item name="cornerRadius">16dp</item>
-        <item name="android:minHeight">52dp</item>
-        <item name="android:paddingTop">0dp</item>
-        <item name="android:paddingBottom">0dp</item>
-        <item name="android:paddingStart">18dp</item>
-        <item name="android:paddingEnd">18dp</item>
-        <item name="elevation">0dp</item>
-        <item name="rippleColor">#33FFFFFF</item>
-        <item name="iconTint">@color/on_brand</item>
-        <item name="iconSize">19dp</item>
-        <item name="iconPadding">7dp</item>
-    </style>
-
-    <style name="Widget.App.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="backgroundTint">@color/surface</item>
-        <item name="android:textColor">@color/ink</item>
-        <item name="android:textSize">15sp</item>
-        <item name="android:textStyle">normal</item>
-        <item name="cornerRadius">16dp</item>
-        <item name="strokeColor">@color/line</item>
-        <item name="strokeWidth">1dp</item>
-        <item name="android:minHeight">50dp</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
-        <item name="iconTint">@color/ink_2</item>
-        <item name="iconSize">18dp</item>
-        <item name="rippleColor">#14000000</item>
-    </style>
-
-    <style name="Widget.App.Button.Text" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">@color/brand</item>
-        <item name="android:textSize">15sp</item>
-        <item name="android:textStyle">normal</item>
-        <item name="cornerRadius">12dp</item>
-        <item name="android:minHeight">44dp</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">10dp</item>
-        <item name="rippleColor">#146C5CE7</item>
-        <item name="iconTint">@color/brand</item>
-    </style>
-
-    <style name="Widget.App.DialogButton" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">@color/brand</item>
-        <item name="android:textSize">17sp</item>
-        <item name="android:textStyle">normal</item>
-        <item name="android:minHeight">44dp</item>
-    </style>
-
-    <style name="Widget.App.DialogTextButton" parent="Widget.Material3.Button.TextButton">
-        <item name="android:textColor">@color/ink_2</item>
-        <item name="android:textSize">17sp</item>
-        <item name="android:minHeight">44dp</item>
-    </style>
-
-    <style name="Widget.App.IconButton" parent="Widget.Material3.Button.IconButton">
-        <item name="backgroundTint">@color/surface_2</item>
-        <item name="android:padding">9dp</item>
-        <item name="iconTint">@color/ink</item>
-        <item name="cornerRadius">14dp</item>
-        <item name="android:layout_width">40dp</item>
-        <item name="android:layout_height">40dp</item>
-        <item name="iconSize">19dp</item>
-        <item name="rippleColor">#14000000</item>
-    </style>
-
-    <style name="Widget.App.QualityChip" parent="Widget.Material3.Button">
-        <item name="android:textSize">13sp</item>
-        <item name="android:textStyle">normal</item>
-        <item name="android:textColor">@color/qchip_text</item>
-        <item name="backgroundTint">@color/qchip_bg</item>
-        <item name="cornerRadius">9dp</item>
-        <item name="android:minHeight">34dp</item>
-        <item name="android:paddingTop">7dp</item>
-        <item name="android:paddingBottom">7dp</item>
-        <item name="android:paddingStart">10dp</item>
-        <item name="android:paddingEnd">10dp</item>
-        <item name="elevation">0dp</item>
-        <item name="rippleColor">#146C5CE7</item>
-        <item name="iconTint">@color/brand</item>
-    </style>
-
-    <style name="Widget.App.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
-        <item name="thumbTint">@color/white</item>
-        <item name="trackTint">@color/switch_track</item>
-        <item name="trackDecorationTint">@android:color/transparent</item>
-    </style>
-
-    <style name="ShapeAppearance.App.Dialog" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">22dp</item>
-    </style>
-
-    <style name="ShapeAppearance.App.Sheet" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSizeTopLeft">28dp</item>
-        <item name="cornerSizeTopRight">28dp</item>
-    </style>
-
-    <!-- Liquid Glass 登录 / 设置 / Cookie 管理组件 -->
-    <style name="Widget.App.LiquidPanel" parent="">
-        <item name="android:background">@drawable/bg_liquid_panel</item>
-        <item name="android:elevation">0dp</item>
-        <item name="android:outlineProvider">background</item>
-        <item name="android:clipToOutline">true</item>
-    </style>
-
-    <style name="Widget.App.LiquidHero" parent="">
-        <item name="android:background">@drawable/bg_liquid_hero</item>
-        <item name="android:elevation">0dp</item>
-        <item name="android:outlineProvider">background</item>
-        <item name="android:clipToOutline">true</item>
-    </style>
-
-    <style name="Widget.App.Button.GlassOutlined" parent="Widget.App.Button.Outlined">
-        <item name="backgroundTint">@color/glass_panel_top</item>
-        <item name="strokeColor">@color/glass_stroke_strong</item>
-        <item name="cornerRadius">18dp</item>
-        <item name="android:minHeight">46dp</item>
-        <item name="android:textSize">14sp</item>
-    </style>
-
-    <style name="Widget.App.Button.DangerOutlined" parent="Widget.App.Button.Outlined">
-        <item name="backgroundTint">@color/glass_panel_top</item>
-        <item name="strokeColor">#66D70015</item>
-        <item name="cornerRadius">18dp</item>
-        <item name="android:minHeight">46dp</item>
-        <item name="android:textColor">@color/danger</item>
-        <item name="android:textSize">14sp</item>
-    </style>
-
-    <style name="Widget.App.Button.LiquidPrimary" parent="Widget.App.Button">
-        <item name="android:minHeight">48dp</item>
-        <item name="cornerRadius">18dp</item>
-        <item name="android:textSize">15sp</item>
-    </style>
-
-    <style name="TextAppearance.App.HeroTitle" parent="TextAppearance.Material3.TitleLarge">
+    <style name="TextAppearance.App.PageTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/ink</item>
         <item name="android:textSize">24sp</item>
         <item name="android:lineHeight">30sp</item>
@@ -281,10 +110,354 @@
         <item name="android:letterSpacing">-0.01</item>
     </style>
 
-    <style name="TextAppearance.App.MetaLabel" parent="TextAppearance.Material3.LabelSmall">
+    <style name="TextAppearance.App.SectionTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:lineHeight">23sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="TextAppearance.App.GroupTitle" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/ink_2</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineHeight">20sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="textAllCaps">false</item>
+    </style>
+
+    <style name="TextAppearance.App.Title" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:lineHeight">23sp</item>
+        <item name="android:textStyle">normal</item>
+    </style>
+
+    <style name="TextAppearance.App.Body" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineHeight">23sp</item>
+    </style>
+
+    <style name="TextAppearance.App.BodySecondary" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink_2</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineHeight">20sp</item>
+    </style>
+
+    <style name="TextAppearance.App.Subtitle" parent="TextAppearance.Material3.BodyMedium">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink_2</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:lineHeight">23sp</item>
+    </style>
+
+    <style name="TextAppearance.App.Caption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textColor">@color/ink_3</item>
-        <item name="android:textSize">11sp</item>
-        <item name="android:lineHeight">15sp</item>
-        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:lineHeight">17sp</item>
+    </style>
+
+    <style name="TextAppearance.App.Label" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textColor">@color/ink_3</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:lineHeight">17sp</item>
+    </style>
+
+    <style name="TextAppearance.App.MetaLabel" parent="TextAppearance.Material3.LabelSmall">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink_3</item>
+        <item name="android:textSize">11.5sp</item>
+        <item name="android:lineHeight">17sp</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="TextAppearance.App.HeroTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textSize">24sp</item>
+        <item name="android:lineHeight">30sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <!-- 卡片与内嵌面板：实体表面、细描边、20dp 圆角，无玻璃/无模糊 -->
+    <style name="Widget.App.Card" parent="">
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:outlineProvider">background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <style name="Widget.App.Card.Clickable" parent="Widget.App.Card">
+        <item name="android:background">@drawable/bg_card_ripple</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="Widget.App.PanelInset" parent="">
+        <item name="android:background">@drawable/bg_panel_inset</item>
+        <item name="android:elevation">0dp</item>
+        <item name="android:outlineProvider">background</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+
+    <!-- 兼容旧布局样式名，统一指向实体卡片 -->
+    <style name="Widget.App.Glass" parent="Widget.App.Card" />
+    <style name="Widget.App.GroupCard" parent="Widget.App.Card" />
+    <style name="Widget.App.LiquidPanel" parent="Widget.App.Card" />
+    <style name="Widget.App.LiquidHero" parent="Widget.App.Card" />
+
+    <!-- 主按钮：52dp 高、16dp 圆角、15sp 半粗 -->
+    <style name="Widget.App.Button" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/button_primary_bg</item>
+        <item name="android:textColor">@color/button_primary_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="android:minHeight">@dimen/control_height_primary</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="elevation">0dp</item>
+        <item name="rippleColor">@color/ripple_on_brand</item>
+        <item name="iconTint">@color/button_primary_text</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">8dp</item>
+        <item name="iconGravity">textStart</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- 次按钮：46dp 高、surface + outline 描边 -->
+    <style name="Widget.App.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="backgroundTint">@color/surface</item>
+        <item name="android:textColor">@color/button_secondary_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="strokeColor">@color/button_secondary_stroke</item>
+        <item name="strokeWidth">@dimen/stroke_width</item>
+        <item name="android:minHeight">@dimen/control_height_secondary</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="elevation">0dp</item>
+        <item name="iconTint">@color/button_secondary_text</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">7dp</item>
+        <item name="rippleColor">@color/ripple_surface</item>
+    </style>
+
+    <style name="Widget.App.Button.Secondary" parent="Widget.App.Button.Outlined" />
+
+    <!-- 柔和按钮：brand_container 底、品牌色文字 -->
+    <style name="Widget.App.Button.Soft" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/button_soft_bg</item>
+        <item name="android:textColor">@color/button_soft_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="android:minHeight">@dimen/control_height_secondary</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="elevation">0dp</item>
+        <item name="rippleColor">@color/ripple_brand</item>
+        <item name="iconTint">@color/button_soft_text</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">7dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- 危险描边按钮 -->
+    <style name="Widget.App.Button.DangerOutlined" parent="Widget.App.Button.Outlined">
+        <item name="backgroundTint">@color/surface</item>
+        <item name="strokeColor">@color/button_danger_stroke</item>
+        <item name="android:textColor">@color/button_danger_text</item>
+        <item name="iconTint">@color/button_danger_text</item>
+        <item name="rippleColor">@color/ripple_danger</item>
+        <item name="android:minHeight">@dimen/control_height_secondary</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+    </style>
+
+    <!-- 危险柔和按钮 -->
+    <style name="Widget.App.Button.DangerSoft" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/button_danger_bg</item>
+        <item name="android:textColor">@color/button_danger_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="android:minHeight">@dimen/control_height_secondary</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="elevation">0dp</item>
+        <item name="rippleColor">@color/ripple_danger</item>
+        <item name="iconTint">@color/button_danger_text</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">7dp</item>
+        <item name="strokeWidth">0dp</item>
+    </style>
+
+    <!-- 文本按钮 -->
+    <style name="Widget.App.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/button_soft_text</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="cornerRadius">@dimen/corner_chip</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="rippleColor">@color/ripple_brand</item>
+        <item name="iconTint">@color/button_soft_text</item>
+        <item name="iconSize">18dp</item>
+        <item name="iconPadding">6dp</item>
+    </style>
+
+    <!-- 旧样式兼容 -->
+    <style name="Widget.App.Button.GlassOutlined" parent="Widget.App.Button.Outlined" />
+    <style name="Widget.App.Button.LiquidPrimary" parent="Widget.App.Button" />
+
+    <style name="Widget.App.DialogButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/brand</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="rippleColor">@color/ripple_brand</item>
+    </style>
+
+    <style name="Widget.App.DialogTextButton" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/ink_2</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="android:minWidth">64dp</item>
+        <item name="rippleColor">@color/ripple_surface</item>
+    </style>
+
+    <!-- 图标按钮：48dp 触控目标、surface 底 + 细描边 -->
+    <style name="Widget.App.IconButton" parent="Widget.Material3.Button.IconButton">
+        <item name="backgroundTint">@color/icon_button_bg</item>
+        <item name="strokeColor">@color/line</item>
+        <item name="strokeWidth">@dimen/stroke_width</item>
+        <item name="android:padding">14dp</item>
+        <item name="iconTint">@color/icon_button_tint</item>
+        <item name="cornerRadius">@dimen/corner_button</item>
+        <item name="android:layout_width">@dimen/icon_button_size</item>
+        <item name="android:layout_height">@dimen/icon_button_size</item>
+        <item name="android:minWidth">@dimen/touch_target_min</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="iconSize">20dp</item>
+        <item name="rippleColor">@color/ripple_surface</item>
+    </style>
+
+    <!-- 输入框：52dp 默认高度，14dp 圆角，聚焦品牌描边，错误态危险描边 -->
+    <style name="Widget.App.Input" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_input_field</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:textColorHint">@color/ink_3</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:minHeight">@dimen/input_height</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:textCursorDrawable">@null</item>
+    </style>
+
+    <style name="Widget.App.Input.Url" parent="Widget.App.Input">
+        <item name="android:inputType">textUri|textMultiLine|textNoSuggestions</item>
+        <item name="android:minHeight">@dimen/input_multiline_height</item>
+        <item name="android:gravity">start|top</item>
+        <item name="android:paddingTop">14dp</item>
+        <item name="android:paddingBottom">14dp</item>
+    </style>
+
+    <style name="Widget.App.Input.Error" parent="Widget.App.Input">
+        <item name="android:background">@drawable/bg_input_field_error</item>
+    </style>
+
+    <!-- 选择胶囊：36dp 高、11dp 圆角 -->
+    <style name="Widget.App.QualityChip" parent="Widget.Material3.Button">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/qchip_text</item>
+        <item name="backgroundTint">@color/qchip_bg</item>
+        <item name="strokeColor">@color/qchip_stroke</item>
+        <item name="strokeWidth">@dimen/stroke_width</item>
+        <item name="cornerRadius">@dimen/corner_chip</item>
+        <item name="android:minHeight">@dimen/chip_height</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="elevation">0dp</item>
+        <item name="rippleColor">@color/ripple_brand</item>
+        <item name="iconTint">@color/qchip_text</item>
+        <item name="iconSize">16dp</item>
+        <item name="iconPadding">6dp</item>
+    </style>
+
+    <style name="Widget.App.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="thumbTint">@color/white</item>
+        <item name="trackTint">@color/switch_track</item>
+        <item name="trackDecorationTint">@android:color/transparent</item>
+    </style>
+
+    <style name="ShapeAppearance.App.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">@dimen/corner_dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.App.Sheet" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">@dimen/corner_sheet</item>
+        <item name="cornerSizeTopRight">@dimen/corner_sheet</item>
     </style>
 </resources>

@@ -21,7 +21,7 @@ import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.DouyinParser;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.ui.CookieCenterActivity;
-import com.douyinparse.app.ui.LiquidGlassBottomNav;
+import com.douyinparse.app.ui.FloatingBottomNav;
 import com.douyinparse.app.ui.ParseFragment;
 import com.douyinparse.app.ui.SettingsFragment;
 import com.douyinparse.app.util.Prefs;
@@ -55,7 +55,7 @@ public class UiSmokeTest {
         MainActivity activity = controller.get();
         idle();
 
-        LiquidGlassBottomNav nav = activity.findViewById(R.id.bottom_nav);
+        FloatingBottomNav nav = activity.findViewById(R.id.bottom_nav);
         assertNotNull("底部导航应存在", nav);
         assertEquals("初始选中解析页", 0, nav.getSelectedIndex());
         assertNotNull("导航应有解析入口", activity.findViewById(R.id.nav_parse));
@@ -308,9 +308,8 @@ public class UiSmokeTest {
         idle();
         assertEquals("设置页状态应为验证失效", "验证失效",
                 ((TextView) activity.findViewById(R.id.cookie_status)).getText().toString());
-        assertTrue("设置页摘要应显示登录失效",
-                ((TextView) activity.findViewById(R.id.settings_login_summary))
-                        .getText().toString().contains("抖音 登录失效"));
+        assertTrue("设置页应保留 Cookie 管理入口",
+                activity.findViewById(R.id.settings_row_cookie_center) != null);
     }
 
     @Test

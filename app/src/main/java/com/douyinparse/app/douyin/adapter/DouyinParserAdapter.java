@@ -70,7 +70,12 @@ public final class DouyinParserAdapter implements ParserAdapter {
                     if (message == null || message.trim().isEmpty()) {
                         message = e.getClass().getSimpleName();
                     }
-                    notifyFailure(callback, token, "DOUYIN_PARSE_EXCEPTION", message);
+                    String category = e instanceof java.io.IOException ? "NETWORK" : "UNKNOWN";
+                    if (!isCancelled(token) && callback != null) {
+                        callback.onResult(ParserResult.failureWithMeta(PlatformType.DOUYIN,
+                                "DOUYIN_PARSE_EXCEPTION", message, api == null ? 0 : api.lastHttpStatus,
+                                api == null ? "" : api.lastRetryAfter, false, false, category));
+                    }
                 }
             }
         });
@@ -78,7 +83,16 @@ public final class DouyinParserAdapter implements ParserAdapter {
 
     private void notifyFailure(Callback callback, int token, String code, String message) {
         if (!isCancelled(token) && callback != null) {
-            callback.onResult(ParserResult.failure(PlatformType.DOUYIN, code, message));
+            int status = api == null ? 0 : api.lastHttpStatus;
+            String retryAfter = api == null || api.lastRetryAfter == null
+                    ? "" : api.lastRetryAfter;
+            String category = api == null || api.lastErrorCategory == null
+                    ? "" : api.lastErrorCategory;
+            boolean rateLimited = "RATE_LIMITED".equals(category) || status == 429
+                    || !retryAfter.trim().isEmpty();
+            boolean cookieInvalid = "COOKIE_INVALID".equals(category);
+            callback.onResult(ParserResult.failureWithMeta(PlatformType.DOUYIN, code, message,
+                    status, retryAfter, rateLimited, cookieInvalid, category));
         }
     }
 

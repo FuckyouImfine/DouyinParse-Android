@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -27,7 +28,7 @@ public class PlatformAccountCardView extends LinearLayout {
         void onLogout(PlatformType platform);
     }
 
-    private final TextView avatar;
+    private final ImageView avatar;
     private final TextView platformName;
     private final TextView accountName;
     private final StatusPillView statusPill;
@@ -68,8 +69,8 @@ public class PlatformAccountCardView extends LinearLayout {
         }
         platform = snapshot.platform;
         boolean xhs = platform == PlatformType.XHS;
-        avatar.setText(xhs ? "红" : "抖");
-        avatar.setBackgroundResource(xhs ? R.drawable.bg_platform_xhs : R.drawable.bg_platform_douyin);
+        avatar.setImageResource(xhs ? R.drawable.platform_xhs : R.drawable.platform_douyin);
+        avatar.setContentDescription(snapshot.platformName);
         platformName.setText(snapshot.platformName);
         accountName.setText(snapshot.accountName);
         statusPill.setStatus(snapshot.cookieStatus, snapshot.statusTitle);

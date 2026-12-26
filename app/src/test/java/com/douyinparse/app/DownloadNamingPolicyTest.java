@@ -63,9 +63,9 @@ public class DownloadNamingPolicyTest {
     }
 
     @Test
-    public void foldersArePlatformSpecific() {
+    public void foldersAreSharedAcrossPlatforms() {
         assertEquals("猫の梦", DownloadNamingPolicy.folderFor(PlatformType.DOUYIN));
-        assertEquals("红书解析", DownloadNamingPolicy.folderFor(PlatformType.XHS));
+        assertEquals("猫の梦", DownloadNamingPolicy.folderFor(PlatformType.XHS));
     }
 
     @Test

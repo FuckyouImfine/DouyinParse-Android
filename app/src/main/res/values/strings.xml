@@ -35,7 +35,7 @@
     <string name="type_video">视频</string>
     <string name="type_album">图集</string>
     <string name="album_title">图集 · %1$d 张</string>
-    <string name="album_live">Live 图集 · %1$d 个</string>
+    <string name="album_live">Live 图集 · %1$d 张</string>
     <string name="quality">清晰度</string>
     <string name="quality_hd">高清</string>
     <string name="download_progress">正在下载 %1$d/%2$d · %3$d%%</string>
@@ -93,14 +93,14 @@
     <string name="settings_video_dir">视频保存到</string>
     <string name="settings_image_dir">图片保存到</string>
     <string name="settings_storage_title">保存位置</string>
+    <string name="settings_storage_hint">按媒体类型 · 双平台共用</string>
+    <string name="settings_storage_note">抖音与小红书共用以上目录：视频统一保存到视频目录，图片统一保存到图片目录。</string>
     <string name="settings_preferences">偏好</string>
     <string name="settings_about">关于</string>
     <string name="dir_movies">Movies/猫の梦</string>
     <string name="dir_pictures">Pictures/猫の梦</string>
     <string name="settings_auto_clip">自动识别剪贴板</string>
-    <string name="settings_auto_clip_desc">复制抖音链接后回到 App 自动填入</string>
-    <string name="settings_dark_mode">深色模式</string>
-    <string name="settings_dark_mode_value">跟随系统</string>
+    <string name="settings_auto_clip_desc">复制抖音或小红书链接后回到 App 自动填入</string>
     <string name="settings_version">版本</string>
     <string name="settings_disclaimer_title">免责声明</string>
     <string name="settings_disclaimer">仅供学习交流，请遵守平台规则与相关法律法规，勿用于商业用途。下载内容的版权归原作者所有。本应用与抖音官方无关。</string>
@@ -183,7 +183,7 @@
 
     <!-- 历史记录 -->
     <string name="history_title">历史</string>
-    <string name="history_subtitle">点按重新解析 · 长按删除</string>
+    <string name="history_subtitle">点按读取本地缓存 · 长按删除</string>
     <string name="history_clear">清空</string>
     <string name="history_search_hint">搜索作者或文案</string>
     <string name="history_empty">暂无解析记录</string>
@@ -227,8 +227,6 @@
     <string name="settings_account_entry_desc">抖音、小红书独立登录与 Cookie 状态</string>
     <string name="settings_cookie_center">Cookie 管理</string>
     <string name="settings_cookie_center_desc">按平台隔离 · 脱敏展示 · 有效性检测</string>
-    <string name="settings_xhs_dir">小红书保存到</string>
-    <string name="dir_xhs_pictures">Pictures/红书解析</string>
     <string name="login_center_title">登录与账号</string>
     <string name="login_center_hero_title">平台账号</string>
     <string name="login_center_hero_sub">抖音与小红书分别登录、分别检测、分别退出，登录态互不影响。</string>
@@ -307,6 +305,66 @@
     <string name="xhs_login_manual_hint">粘贴包含 web_session 的整段 Cookie；保存前会校验格式并确认。</string>
     <string name="xhs_login_saved">小红书 Cookie 已保存</string>
     <string name="xhs_login_failed">未检测到 web_session，请检查 Cookie 是否完整</string>
+    <!-- 第二批：解析首页与解析结果（确认稿 ui-design/v1.0） -->
+    <string name="parse_app_subtitle">抖音 · 小红书 统一解析</string>
+    <string name="parse_hero_empty_title">今天想保存什么？</string>
+    <string name="parse_hero_empty_subtitle">粘贴抖音或小红书分享链接，\n猫の梦帮你无水印保存到相册。</string>
+    <string name="parse_hero_input_title">粘贴，然后交给猫の梦</string>
+    <string name="parse_hero_detected_subtitle">已自动识别为%1$s分享链接，可直接解析。</string>
+    <string name="parse_hero_invalid_subtitle">支持抖音或小红书分享链接，解析前会自动识别平台。</string>
+    <string name="parse_section_link">分享链接</string>
+    <string name="parse_auto_platform">自动识别平台</string>
+    <string name="parse_input_hint_placeholder">粘贴抖音 / 小红书分享链接</string>
+    <string name="parse_replace">替换</string>
+    <string name="parse_input_hint">支持视频、图集与 Live 图 · 自动识别平台</string>
+    <string name="parse_input_hint_local">链接仅在本机解析，不上传其他服务器</string>
+    <string name="parse_input_hint_retained">链接已保留，可直接重试或前往设置检查登录状态</string>
+    <string name="parse_input_hint_detected">已识别为%1$s链接 · 可直接解析</string>
+    <string name="parse_button_loading">正在解析…</string>
+    <string name="parse_platform_douyin">抖音</string>
+    <string name="parse_platform_xhs">小红书</string>
+    <string name="parse_platform_desc">%1$s平台</string>
+    <string name="parse_time_with_platform">%1$s · %2$s</string>
+    <string name="parse_step_copy">复制链接</string>
+    <string name="parse_step_paste">粘贴解析</string>
+    <string name="parse_step_save">保存相册</string>
+    <string name="parse_feature_local">本地保存</string>
+    <string name="parse_feature_unified">双平台统一</string>
+    <string name="parse_feature_media">图文 / 视频</string>
+    <string name="parse_status_subtitle">正在识别平台并获取作品信息</string>
+    <string name="parse_status_read_safe">已安全读取链接</string>
+    <string name="parse_status_eta">通常需要 1–3 秒</string>
+    <string name="parse_error_title">解析失败</string>
+    <string name="parse_error_note_network">已保留刚才的分享链接，网络恢复后可直接重新解析。</string>
+    <string name="parse_error_note_cookie">已保留刚才的分享链接，可前往设置检查登录状态后重试。</string>
+    <string name="parse_error_note_generic">已保留刚才的分享链接，修正后可直接重试。</string>
+    <string name="parse_error_footer_network">网络异常不会影响已保存的 Cookie 与历史记录</string>
+    <string name="parse_error_footer_generic">解析失败不会影响已保存的 Cookie 与历史记录</string>
+    <string name="parse_error_settings">去设置</string>
+    <string name="parse_error_note_rate_limited">平台请求过于频繁，已暂停自动重试，请稍后再试。</string>
+    <string name="parse_error_note_restricted">平台限制了当前访问，已停止自动重试，请稍后再试。</string>
+    <string name="parse_cache_used">已使用本地解析结果</string>
+    <string name="parse_cache_success">解析成功</string>
+    <string name="parse_cache_refreshed">已刷新解析结果</string>
+    <string name="parse_cache_stale">缓存已过期，可点击刷新解析</string>
+    <string name="parse_cache_media_warning">媒体链接可能已过期，请点击刷新解析后重试下载</string>
+    <string name="parse_cache_refreshing">正在刷新解析…</string>
+    <string name="parse_cache_refresh_failed">刷新失败：%1$s（已保留原解析结果）</string>
+    <string name="parse_cache_refresh_action">刷新解析</string>
+    <string name="parse_cache_miss">未找到本地解析结果，请点击解析按钮</string>
+    <string name="parse_error_rate_limited">平台请求过于频繁：%1$s</string>
+    <string name="parse_error_access_restricted">平台访问受限：%1$s</string>
+    <string name="parse_error_cookie_invalid">登录状态已失效：%1$s</string>
+    <string name="parse_error_retry_after">请在 %1$d 秒后重试</string>
+    <string name="parse_footer_local">本地保存 · 抖音与小红书独立登录</string>
+    <string name="parse_footer_video">解析成功后自动记入历史 · 仅保存在本机</string>
+    <string name="parse_footer_album">点按图片切换选择 · 长按进入多选</string>
+    <string name="parse_selected_quality">已选 %1$s</string>
+    <string name="parse_quality_fallback">原画</string>
+    <string name="parse_clear_result">清空结果，返回输入</string>
+    <string name="parse_album_count_pill">图集 · %1$d 张</string>
+    <string name="parse_album_item_desc">图集第 %1$d 张</string>
+    <string name="parse_album_item_selected">，已选中</string>
+    <string name="parse_album_item_live">，Live 图</string>
+    <string name="clipboard_replace_found_platform">剪贴板中有新的%1$s链接，点击替换</string>
 </resources>
-
-

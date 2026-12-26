@@ -33,6 +33,8 @@ public final class XhsParserAdapter implements ParserAdapter {
     public static final String ERROR_COOKIE_EXPIRED = "XHS_COOKIE_EXPIRED";
     public static final String ERROR_NETWORK = "XHS_NETWORK_ERROR";
     public static final String ERROR_PARSE = "XHS_PARSE_ERROR";
+    public static final String ERROR_RATE_LIMITED = "XHS_RATE_LIMITED";
+    public static final String ERROR_ACCESS_RESTRICTED = "XHS_ACCESS_RESTRICTED";
 
     public interface CookieSource {
         String getCookie();
@@ -143,8 +145,9 @@ public final class XhsParserAdapter implements ParserAdapter {
             UnifiedParseResult unified = UnifiedParseResult.fromXhs(normalizedUrl, finalUrl, data);
             deliverIfCurrent(token, callback, ParserResult.success(PlatformType.XHS, unified));
         } catch (XhsException e) {
-            deliverIfCurrent(token, callback, ParserResult.failure(PlatformType.XHS,
-                    e.code, e.getMessage()));
+            deliverIfCurrent(token, callback, ParserResult.failureWithMeta(PlatformType.XHS,
+                    e.code, e.getMessage(), e.httpStatus, e.retryAfter, e.rateLimited,
+                    e.cookieInvalid, e.category));
         } catch (RuntimeException e) {
             deliverIfCurrent(token, callback, ParserResult.failure(PlatformType.XHS,
                     ERROR_PARSE, "小红书解析异常: " + e.getClass().getSimpleName()));

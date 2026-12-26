@@ -5,18 +5,14 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <com.douyinparse.app.ui.AuroraBackgroundView
-        android:id="@+id/settings_aurora"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
     <androidx.core.widget.NestedScrollView
         android:id="@+id/settings_scroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:clipToPadding="false"
+        android:clipToPadding="true"
         android:fillViewport="true"
-        android:paddingBottom="112dp">
+        android:overScrollMode="never"
+        android:paddingBottom="@dimen/floating_nav_space">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -29,32 +25,25 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:paddingTop="8dp"
-                android:paddingBottom="2dp"
                 android:text="@string/tab_settings" />
 
             <TextView
                 style="@style/TextAppearance.App.Caption"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:paddingBottom="14dp"
                 android:text="@string/settings_subtitle"
                 android:textColor="@color/ink_3" />
 
-            <TextView
-                style="@style/TextAppearance.App.GroupTitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:layout_marginBottom="6dp"
-                android:text="@string/settings_account_title" />
-
+            <!-- 账号与登录：平台状态与 Cookie 管理合并为一张卡片 -->
             <LinearLayout
-                style="@style/Widget.App.LiquidPanel"
+                style="@style/Widget.App.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="4dp">
+                android:paddingVertical="2dp">
 
                 <LinearLayout
                     android:id="@+id/settings_row_login_center"
@@ -64,56 +53,24 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="68dp"
-                    android:orientation="horizontal"
-                    android:paddingVertical="10dp">
+                    android:minHeight="52dp"
+                    android:orientation="horizontal">
 
-                    <FrameLayout
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        android:background="@drawable/bg_icon_soft">
-
-                        <ImageView
-                            android:layout_width="19dp"
-                            android:layout_height="19dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@string/settings_account_title"
-                            android:src="@drawable/ic_person"
-                            app:tint="@color/brand" />
-                    </FrameLayout>
-
-                    <LinearLayout
+                    <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
-                        android:orientation="vertical">
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/settings_account_title"
-                            android:textColor="@color/ink"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/settings_login_summary"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/settings_account_entry_desc"
-                            android:textColor="@color/ink_3"
-                            android:textSize="12sp" />
-                    </LinearLayout>
+                        android:fontFamily="sans-serif"
+                        android:text="@string/settings_account_title"
+                        android:textColor="@color/ink"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
 
                     <ImageView
                         android:layout_width="16dp"
                         android:layout_height="16dp"
                         android:alpha="0.5"
-                        android:contentDescription="@string/settings_account_title"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron_right"
                         app:tint="@color/ink_3" />
                 </LinearLayout>
@@ -131,45 +88,44 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="56dp"
+                    android:minHeight="64dp"
                     android:orientation="horizontal"
                     android:paddingVertical="8dp">
 
-                    <TextView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:background="@drawable/bg_platform_douyin"
-                        android:gravity="center"
-                        android:text="抖"
-                        android:textColor="@color/white"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:contentDescription="@string/platform_douyin"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/platform_douyin" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif"
                             android:text="@string/platform_douyin"
                             android:textColor="@color/ink"
-                            android:textSize="14sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/cookie_preview"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
-                            android:ellipsize="end"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="middle"
                             android:fontFamily="monospace"
                             android:maxLines="1"
                             android:text="@string/cookie_preview_empty"
                             android:textColor="@color/ink_3"
-                            android:textSize="10.5sp"
+                            android:textSize="11sp"
                             android:textIsSelectable="false" />
                     </LinearLayout>
 
@@ -177,6 +133,7 @@
                         android:id="@+id/cookie_status"
                         android:layout_width="wrap_content"
                         android:layout_height="24dp"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_pill_neutral"
                         android:text="@string/cookie_state_not_configured"
                         android:textColor="@color/pill_neutral_text"
@@ -196,45 +153,44 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:minHeight="56dp"
+                    android:minHeight="64dp"
                     android:orientation="horizontal"
                     android:paddingVertical="8dp">
 
-                    <TextView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
-                        android:background="@drawable/bg_platform_xhs"
-                        android:gravity="center"
-                        android:text="红"
-                        android:textColor="@color/white"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:contentDescription="@string/platform_xhs"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/platform_xhs" />
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="12dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif"
                             android:text="@string/platform_xhs"
                             android:textColor="@color/ink"
-                            android:textSize="14sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:id="@+id/xhs_cookie_preview"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
-                            android:ellipsize="end"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="middle"
                             android:fontFamily="monospace"
                             android:maxLines="1"
                             android:text="@string/cookie_preview_empty"
                             android:textColor="@color/ink_3"
-                            android:textSize="10.5sp"
+                            android:textSize="11sp"
                             android:textIsSelectable="false" />
                     </LinearLayout>
 
@@ -242,43 +198,41 @@
                         android:id="@+id/xhs_cookie_status"
                         android:layout_width="wrap_content"
                         android:layout_height="24dp"
+                        android:layout_marginStart="8dp"
                         android:background="@drawable/bg_pill_neutral"
                         android:text="@string/cookie_state_not_configured"
                         android:textColor="@color/pill_neutral_text"
                         android:textSize="11sp" />
                 </LinearLayout>
-            </LinearLayout>
 
-            <LinearLayout
-                style="@style/Widget.App.LiquidPanel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="vertical"
-                android:paddingHorizontal="14dp">
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/hairline" />
 
                 <LinearLayout
                     android:id="@+id/settings_row_cookie_center"
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
+                    android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:minHeight="60dp"
+                    android:orientation="horizontal"
+                    android:paddingVertical="8dp">
 
                     <FrameLayout
-                        android:layout_width="36dp"
-                        android:layout_height="36dp"
-                        android:background="@drawable/bg_icon_soft_green">
+                        android:layout_width="30dp"
+                        android:layout_height="30dp">
 
                         <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
+                            android:layout_width="19dp"
+                            android:layout_height="19dp"
                             android:layout_gravity="center"
-                            android:contentDescription="@string/settings_cookie_center"
-                            android:src="@drawable/ic_copy"
-                            app:tint="@color/cyan" />
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_key"
+                            app:tint="@color/ink_3" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -291,15 +245,16 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif"
                             android:text="@string/settings_cookie_center"
                             android:textColor="@color/ink"
-                            android:textSize="15.5sp"
+                            android:textSize="15sp"
                             android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
+                            android:layout_marginTop="1dp"
                             android:text="@string/settings_cookie_center_desc"
                             android:textColor="@color/ink_3"
                             android:textSize="11.5sp" />
@@ -309,23 +264,40 @@
                         android:layout_width="16dp"
                         android:layout_height="16dp"
                         android:alpha="0.5"
-                        android:contentDescription="@string/settings_cookie_center"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron_right"
                         app:tint="@color/ink_3" />
                 </LinearLayout>
             </LinearLayout>
 
-            <TextView
-                style="@style/TextAppearance.App.GroupTitle"
+            <!-- 保存位置：按媒体类型统一，双平台共用 -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:layout_marginTop="14dp"
+                android:layout_marginEnd="4dp"
                 android:layout_marginBottom="6dp"
-                android:text="@string/settings_storage_title" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    style="@style/TextAppearance.App.GroupTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/settings_storage_title" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_storage_hint"
+                    android:textColor="@color/ink_3"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
 
             <LinearLayout
-                style="@style/Widget.App.LiquidPanel"
+                style="@style/Widget.App.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -333,39 +305,42 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <FrameLayout
                         android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:background="@drawable/bg_icon_soft">
+                        android:layout_height="30dp">
 
                         <ImageView
                             android:layout_width="17dp"
                             android:layout_height="17dp"
                             android:layout_gravity="center"
-                            android:contentDescription="@string/settings_video_dir"
+                            android:importantForAccessibility="no"
                             android:src="@drawable/ic_play"
-                            app:tint="@color/brand" />
+                            app:tint="@color/ink_2" />
                     </FrameLayout>
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
                         android:text="@string/settings_video_dir"
                         android:textColor="@color/ink"
                         android:textSize="15sp" />
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:ellipsize="middle"
+                        android:gravity="end"
+                        android:maxLines="1"
                         android:text="@string/dir_movies"
                         android:textColor="@color/ink_3"
-                        android:textSize="13sp" />
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <View
@@ -375,39 +350,42 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
                     <FrameLayout
                         android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:background="@drawable/bg_icon_soft_orange">
+                        android:layout_height="30dp">
 
                         <ImageView
                             android:layout_width="17dp"
                             android:layout_height="17dp"
                             android:layout_gravity="center"
-                            android:contentDescription="@string/settings_image_dir"
+                            android:importantForAccessibility="no"
                             android:src="@drawable/ic_image"
-                            app:tint="@color/warn" />
+                            app:tint="@color/ink_2" />
                     </FrameLayout>
 
                     <TextView
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
+                        android:layout_marginStart="10dp"
                         android:text="@string/settings_image_dir"
                         android:textColor="@color/ink"
                         android:textSize="15sp" />
 
                     <TextView
-                        android:layout_width="wrap_content"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:ellipsize="middle"
+                        android:gravity="end"
+                        android:maxLines="1"
                         android:text="@string/dir_pictures"
                         android:textColor="@color/ink_3"
-                        android:textSize="13sp" />
+                        android:textSize="12.5sp" />
                 </LinearLayout>
 
                 <View
@@ -417,42 +395,32 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_height="wrap_content"
+                    android:gravity="start"
+                    android:orientation="horizontal"
+                    android:paddingVertical="10dp">
 
-                    <FrameLayout
-                        android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:background="@drawable/bg_icon_soft_green">
-
-                        <ImageView
-                            android:layout_width="17dp"
-                            android:layout_height="17dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@string/settings_xhs_dir"
-                            android:src="@drawable/ic_image"
-                            app:tint="@color/xhs_solid" />
-                    </FrameLayout>
+                    <ImageView
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
+                        android:layout_marginTop="1dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_info"
+                        app:tint="@color/ink_3" />
 
                     <TextView
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
-                        android:text="@string/settings_xhs_dir"
-                        android:textColor="@color/ink"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/dir_xhs_pictures"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/settings_storage_note"
                         android:textColor="@color/ink_3"
-                        android:textSize="13sp" />
+                        android:textSize="11.5sp" />
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- 偏好 -->
             <TextView
                 style="@style/TextAppearance.App.GroupTitle"
                 android:layout_width="match_parent"
@@ -463,7 +431,7 @@
                 android:text="@string/settings_preferences" />
 
             <LinearLayout
-                style="@style/Widget.App.LiquidPanel"
+                style="@style/Widget.App.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -473,37 +441,38 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
-                    android:minHeight="56dp"
+                    android:minHeight="64dp"
                     android:orientation="horizontal"
                     android:paddingVertical="8dp">
 
                     <FrameLayout
                         android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:background="@drawable/bg_icon_soft">
+                        android:layout_height="30dp">
 
                         <ImageView
-                            android:layout_width="17dp"
-                            android:layout_height="17dp"
+                            android:layout_width="18dp"
+                            android:layout_height="18dp"
                             android:layout_gravity="center"
-                            android:contentDescription="@string/settings_auto_clip"
+                            android:importantForAccessibility="no"
                             android:src="@drawable/ic_copy"
-                            app:tint="@color/brand" />
+                            app:tint="@color/ink_2" />
                     </FrameLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
+                        android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:orientation="vertical">
 
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif"
                             android:text="@string/settings_auto_clip"
                             android:textColor="@color/ink"
-                            android:textSize="15sp" />
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
 
                         <TextView
                             android:layout_width="match_parent"
@@ -518,52 +487,13 @@
                         android:id="@+id/switch_auto_clip"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:checked="true" />
-                </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:background="@color/hairline" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <FrameLayout
-                        android:layout_width="30dp"
-                        android:layout_height="30dp"
-                        android:background="@drawable/bg_icon_soft_green">
-
-                        <ImageView
-                            android:layout_width="17dp"
-                            android:layout_height="17dp"
-                            android:layout_gravity="center"
-                            android:contentDescription="@string/settings_dark_mode"
-                            android:src="@drawable/ic_tune"
-                            app:tint="@color/cyan" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:text="@string/settings_dark_mode"
-                        android:textColor="@color/ink"
-                        android:textSize="15sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_dark_mode_value"
-                        android:textColor="@color/ink_3"
-                        android:textSize="13sp" />
+                        android:layout_marginStart="8dp"
+                        android:checked="true"
+                        android:contentDescription="@string/settings_auto_clip" />
                 </LinearLayout>
             </LinearLayout>
 
+            <!-- 关于 -->
             <TextView
                 style="@style/TextAppearance.App.GroupTitle"
                 android:layout_width="match_parent"
@@ -574,7 +504,7 @@
                 android:text="@string/settings_about" />
 
             <LinearLayout
-                style="@style/Widget.App.LiquidPanel"
+                style="@style/Widget.App.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -582,7 +512,7 @@
 
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="48dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -610,7 +540,7 @@
                 <LinearLayout
                     android:id="@+id/row_cookie_tutorial"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
@@ -629,7 +559,7 @@
                         android:layout_width="15dp"
                         android:layout_height="15dp"
                         android:alpha="0.5"
-                        android:contentDescription="@string/settings_cookie_tutorial"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron_right"
                         app:tint="@color/ink_3" />
                 </LinearLayout>
@@ -642,7 +572,7 @@
                 <LinearLayout
                     android:id="@+id/row_disclaimer"
                     android:layout_width="match_parent"
-                    android:layout_height="46dp"
+                    android:layout_height="48dp"
                     android:background="?attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
@@ -661,7 +591,7 @@
                         android:layout_width="15dp"
                         android:layout_height="15dp"
                         android:alpha="0.5"
-                        android:contentDescription="@string/settings_disclaimer_title"
+                        android:importantForAccessibility="no"
                         android:src="@drawable/ic_chevron_right"
                         app:tint="@color/ink_3" />
                 </LinearLayout>

@@ -20,6 +20,8 @@ import com.douyinparse.app.ui.ParseFragment;
 import com.douyinparse.app.util.DownloadCenter;
 
 import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -36,6 +38,16 @@ import java.util.Map;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class PreviewSaveBehaviorTest {
+
+    @Before
+    public void setUp() {
+        LivePhotoView.clearPreparedCache();
+    }
+
+    @After
+    public void tearDown() {
+        LivePhotoView.clearPreparedCache();
+    }
 
     @Test
     public void previewSaveFlowKeepsDialogOpenQueuesAndPairsLive() throws Exception {
@@ -253,6 +265,45 @@ public class PreviewSaveBehaviorTest {
         onZoomChanged.setAccessible(true);
         onZoomChanged.invoke(preview, 0, 2.0f);
         assertEquals("放大时不标记为用户暂停", false, userPausedField.get(preview));
+    }
+
+    @Test
+    public void previewPagerInsetsReserveTopAndBottomChromeForCenteredImage() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        idle();
+        ParseFragment parse = (ParseFragment) activity.getSupportFragmentManager().findFragmentByTag("parse");
+        assertNotNull(parse);
+        bind(parse, DouyinParser.parse(new JSONObject(albumJson(
+                "https://v3-web.douyinvod.com/a.jpg"))));
+        idle();
+        openPreview(parse, 0);
+        parse.getChildFragmentManager().executePendingTransactions();
+        DialogFragment preview = (DialogFragment) parse.getChildFragmentManager()
+                .findFragmentByTag("image_preview");
+        assertNotNull(preview);
+        View root = preview.getView();
+        assertNotNull(root);
+
+        int width = 1080;
+        int height = 2408;
+        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+        Method updateInsets = ImagePreviewDialogFragment.class.getDeclaredMethod(
+                "updatePagerContentInsets");
+        updateInsets.setAccessible(true);
+        updateInsets.invoke(preview);
+
+        View pager = root.findViewById(R.id.preview_pager);
+        View topBar = root.findViewById(R.id.preview_top_bar);
+        View bottomPanel = root.findViewById(R.id.preview_bottom_panel);
+        assertTrue("顶部图片区域必须避开顶部控制栏",
+                pager.getPaddingTop() >= topBar.getBottom());
+        assertTrue("底部图片区域必须完整避开底部保存栏，避免图片整体偏下",
+                pager.getPaddingBottom() >= bottomPanel.getHeight()
+                        + Math.round(12 * root.getResources().getDisplayMetrics().density));
+        assertTrue("扣除顶部与底部控制区后仍应有可显示区域",
+                pager.getHeight() - pager.getPaddingTop() - pager.getPaddingBottom() > 0);
     }
 
     private static void restoreCenterIdle(DownloadCenter center) throws Exception {
