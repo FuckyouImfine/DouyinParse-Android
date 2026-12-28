@@ -211,6 +211,71 @@
                     android:background="@color/hairline" />
 
                 <LinearLayout
+                    android:id="@+id/settings_row_cookie_kuaishou"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="?attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="64dp"
+                    android:orientation="horizontal"
+                    android:paddingVertical="8dp">
+
+                    <ImageView
+                        android:layout_width="30dp"
+                        android:layout_height="30dp"
+                        android:contentDescription="@string/platform_kuaishou"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/platform_kuaishou" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif"
+                            android:text="@string/platform_kuaishou"
+                            android:textColor="@color/ink"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/kuaishou_cookie_preview"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:ellipsize="middle"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="@string/cookie_preview_empty"
+                            android:textColor="@color/ink_3"
+                            android:textSize="11sp"
+                            android:textIsSelectable="false" />
+                    </LinearLayout>
+
+                    <com.douyinparse.app.ui.StatusPillView
+                        android:id="@+id/kuaishou_cookie_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_pill_neutral"
+                        android:text="@string/cookie_state_not_configured"
+                        android:textColor="@color/pill_neutral_text"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/hairline" />
+
+                <LinearLayout
                     android:id="@+id/settings_row_cookie_center"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

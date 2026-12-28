@@ -17,6 +17,7 @@ import android.util.Base64;
 import android.view.View;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -39,6 +40,7 @@ import com.douyinparse.app.account.PlatformCookieRepository;
 import com.douyinparse.app.account.WebLoginCookieBridge;
 import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.core.security.LoginWebSecurityPolicy;
 import com.douyinparse.app.databinding.ActivityXhsLoginBinding;
 import com.douyinparse.app.databinding.DialogImportCookieBinding;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -155,13 +157,9 @@ public class XhsLoginWebActivity extends AppCompatActivity {
 
         bridge.prepareWebViewCookies(binding.webView);
         WebSettings settings = binding.webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        LoginWebSecurityPolicy.applySecureSettings(settings, false);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
@@ -172,6 +170,18 @@ public class XhsLoginWebActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view,
+                                                             WebResourceRequest request) {
+                if (request != null && request.isForMainFrame()
+                        && !LoginWebSecurityPolicy.isAllowedMainFrameUrl(
+                        PlatformType.XHS, request.getUrl() == null ? ""
+                                : request.getUrl().toString())) {
+                    return LoginWebSecurityPolicy.blockedMainFrameResponse();
+                }
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
@@ -241,17 +251,17 @@ public class XhsLoginWebActivity extends AppCompatActivity {
     }
 
     private boolean handleNavigation(Uri uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if ("http".equals(scheme) || "https".equals(scheme)) {
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            if (host.equals("xiaohongshu.com") || host.endsWith(".xiaohongshu.com")) {
-                return false;
-            }
-            toast("仅支持小红书站内网页登录");
-            return true;
+        if (LoginWebSecurityPolicy.decide(PlatformType.XHS, uri, false)
+                == LoginWebSecurityPolicy.Action.ALLOW_IN_WEBVIEW) {
+            return false;
         }
         toast("仅支持小红书站内网页登录");
         return true;
+    }
+
+    @VisibleForTesting
+    boolean handleNavigationForTest(Uri uri) {
+        return handleNavigation(uri);
     }
 
     // ---------------------------------------------------------------------
@@ -617,12 +627,7 @@ public class XhsLoginWebActivity extends AppCompatActivity {
     }
 
     private static boolean isXhsPage(String url) {
-        if (url == null) {
-            return false;
-        }
-        String lower = url.toLowerCase(Locale.ROOT);
-        return lower.startsWith("https://www.xiaohongshu.com")
-                || lower.startsWith("https://xiaohongshu.com");
+        return LoginWebSecurityPolicy.isXhsLoginPageUrl(url);
     }
 
     private static boolean isLoginPath(String url) {

@@ -1,5 +1,6 @@
 package com.douyinparse.app.ui;
 
+import android.annotation.SuppressLint;
 import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -91,6 +92,9 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
         return new VH(binding);
     }
 
+    // 所有异步/延迟回调均已改为 holder.getBindingAdapterPosition()，不持有绑定位置；
+// 此处仅保留 onBind 同步阶段使用 position，lint 对此类含匿名回调的方法存在保守误报。
+    @SuppressLint("RecyclerView")
     @Override
     public void onBindViewHolder(@NonNull VH holder, int position) {
         String url = urls.get(position);
@@ -124,12 +128,13 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
                         int w = resource.getIntrinsicWidth();
                         int h = resource.getIntrinsicHeight();
                         String ratio = w + ":" + h;
-                        if (position < ratios.size() && !ratio.equals(ratios.get(position))) {
-                            ratios.set(position, ratio);
-                            if (holder.getBindingAdapterPosition() == position) {
-                                applyRatio(b, ratio);
-                                b.albumThumb.requestLayout();
-                            }
+                        int adapterPosition = holder.getBindingAdapterPosition();
+                        if (adapterPosition != RecyclerView.NO_POSITION
+                                && adapterPosition < ratios.size()
+                                && !ratio.equals(ratios.get(adapterPosition))) {
+                            ratios.set(adapterPosition, ratio);
+                            applyRatio(b, ratio);
+                            b.albumThumb.requestLayout();
                         }
                         return false;
                     }
@@ -159,8 +164,9 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
 
         b.albumThumb.setOnClickListener(v -> {
             int adapterPosition = holder.getBindingAdapterPosition();
-            if (adapterPosition != RecyclerView.NO_POSITION && listener != null) {
-                listener.onClick(adapterPosition, url);
+            if (adapterPosition != RecyclerView.NO_POSITION && listener != null
+                    && adapterPosition < urls.size()) {
+                listener.onClick(adapterPosition, urls.get(adapterPosition));
             }
         });
         b.albumThumb.setOnLongClickListener(v -> {

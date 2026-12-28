@@ -2,19 +2,29 @@ package com.douyinparse.app.core.parser;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import com.douyinparse.app.core.model.UnifiedParseResult;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.xhs.adapter.XhsParserAdapter;
+import com.douyinparse.app.xhs.parser.XhsException;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Stage 1B：P2-01/P2-05 统一解析器并发取消、旧回调丢弃与 Adapter 异常隔离。 */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
 public class UnifiedParserStage1Test {
 
     private static final class CapturingAdapter implements ParserAdapter {
@@ -121,14 +131,28 @@ public class UnifiedParserStage1Test {
     }
 
     @Test
-    public void xhsAdapterSwallowsCallbackExceptionWithoutSecondCallback() {
-        XhsParserAdapter adapter = new XhsParserAdapter();
+    public void xhsIntegratedAdapterSwallowsCallbackExceptionWithoutSecondCallback() throws Exception {
+        // 使用集成构造 + 真实异常路径（Fetcher 抛出网络异常），验证生产适配器异步回调异常隔离。
+        XhsParserAdapter adapter = new XhsParserAdapter(
+                (url, cookie) -> {
+                    throw new XhsException("XHS_NETWORK_ERROR", "network boom");
+                },
+                () -> "web_session=xhs-only");
         AtomicInteger calls = new AtomicInteger();
-        adapter.parse("https://www.xiaohongshu.com/explore/1", result -> {
+        CountDownLatch latched = new CountDownLatch(1);
+        AtomicReference<ParserResult> result = new AtomicReference<>();
+        adapter.parse("https://www.xiaohongshu.com/explore/65a1", r -> {
+            result.set(r);
             calls.incrementAndGet();
+            latched.countDown();
             throw new IllegalStateException("callback boom");
         });
+        assertTrue("集成适配器应回调一次失败结果", latched.await(5, TimeUnit.SECONDS));
+        Thread.sleep(100);
         assertEquals("回调异常不得触发二次回调", 1, calls.get());
+        assertNotNull(result.get());
+        assertFalse(result.get().success);
+        assertEquals("XHS_NETWORK_ERROR", result.get().errorCode);
     }
 
     private static ParserResult success() {

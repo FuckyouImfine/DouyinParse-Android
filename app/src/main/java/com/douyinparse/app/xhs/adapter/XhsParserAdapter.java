@@ -103,6 +103,7 @@ public final class XhsParserAdapter implements ParserAdapter {
                 current.cancel(true);
                 current = null;
             }
+            cancelActiveFetcher();
             holder[0] = executor.submit(() -> runParse(token, normalizedUrl, callback));
             current = holder[0];
         }
@@ -184,6 +185,18 @@ public final class XhsParserAdapter implements ParserAdapter {
                 current.cancel(true);
                 current = null;
             }
+            cancelActiveFetcher();
+        }
+    }
+
+    private void cancelActiveFetcher() {
+        if (fetcher == null) {
+            return;
+        }
+        try {
+            fetcher.cancelActiveRequest();
+        } catch (RuntimeException ignored) {
+            // 取消失败不能阻断取消流程或新请求启动。
         }
     }
 

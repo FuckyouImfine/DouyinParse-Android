@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider;
 import com.douyinparse.app.cache.model.ParseCacheEntry;
 import com.douyinparse.app.core.parser.ParserResult;
 import com.douyinparse.app.core.platform.PlatformDetector;
+import com.douyinparse.app.core.platform.PlatformRedirectResolver;
 import com.douyinparse.app.core.platform.PlatformRouteResult;
 import com.douyinparse.app.core.platform.PlatformType;
 
@@ -163,8 +164,9 @@ public class ParseRepositoryTest {
     public void shortLinkSubmitResolvesOnceThenUsesAliasCacheOffline() throws Exception {
         String shortUrl = "https://v.douyin.com/iAbCdEf/";
         String canonical = "https://www.douyin.com/video/7410000000000000003";
-        engine.resolvedRedirect = PlatformDetector.detect(shortUrl).redirectedTo(
-                canonical, "www.douyin.com", PlatformType.DOUYIN, 1);
+        // 走真实 PlatformRedirectResolver 3xx 路径，不再用 redirectedTo 伪造重定向结果。
+        engine.redirectBehavior = route -> PlatformRedirectResolver.resolveIfNeeded(
+                route, url -> new PlatformRedirectResolver.Hop(302, canonical));
         engine.behavior = route -> ParserResult.success(PlatformType.DOUYIN,
                 ParseCacheFixtures.douyinVideoEntry("7410000000000000003", clock[0]).result);
 
@@ -175,6 +177,12 @@ public class ParseRepositoryTest {
         assertEquals(1, engine.redirectCalls.get());
         assertEquals(1, engine.parseCalls.get());
         assertEquals(canonical, engine.parsedUrls.get(0));
+        assertEquals("初始短链 originalUrl 必须保留到最终路由结果",
+                shortUrl, success.entry.originalUrl);
+        assertEquals(canonical, success.entry.resolvedUrl);
+        assertEquals(1, success.entry.redirectCount);
+        assertNotNull("L2 别名表必须保存原始短链别名",
+                store.findByAlias(PlatformType.DOUYIN, shortUrl, clock[0]));
 
         BlockingQueue<ParseOutcome> second = new LinkedBlockingQueue<>();
         repository.submit(shortUrl, second::offer);

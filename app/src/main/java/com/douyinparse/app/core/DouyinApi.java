@@ -68,7 +68,7 @@ public class DouyinApi {
     private final OkHttpClient http;
     private final Abogus abogus = new Abogus();
     private final Xbogus xbogus = new Xbogus(UA);
-    private String cookie = "";
+    private volatile String cookie = "";
     /** 最近一次失败原因，供界面提示 */
     public String lastDiagnostic = "";
     /** 最近一次请求的 HTTP 状态码与 Retry-After，供解析缓存/退避策略分类，不改变解析算法。 */
@@ -96,17 +96,35 @@ public class DouyinApi {
         return cookie;
     }
 
+    private String cookieSnapshot() {
+        String value = cookie;
+        return value == null ? "" : value;
+    }
+
+    private static String normalizeCookieSnapshot(String raw) {
+        return raw == null ? "" : raw.replace("\uFEFF", "").trim();
+    }
+
     /** 当前登录账号的昵称与头像（拿不到就返回 null，界面自行回退）。 */
     public SelfProfile getSelfProfile() throws IOException {
-        if (cookie == null || cookie.isEmpty()) {
+        return getSelfProfile(cookieSnapshot());
+    }
+
+    /**
+     * 使用显式不可变 Cookie 快照请求个人资料，不修改全局 Cookie。
+     * 校验探测必须使用该入口（或隔离实例），避免旧任务覆盖当前登录态。
+     */
+    public SelfProfile getSelfProfile(String cookieSnapshot) throws IOException {
+        String snapshot = normalizeCookieSnapshot(cookieSnapshot);
+        if (snapshot.isEmpty()) {
             lastDiagnostic = "Cookie 未配置";
             return null;
         }
         lastDiagnostic = "";
-        Map<String, String> headers = buildHeaders("https://www.douyin.com/user/self");
+        Map<String, String> headers = buildHeaders("https://www.douyin.com/user/self", snapshot);
         LinkedHashMap<String, String> params = baseParams();
         params.put("publish_video_strategy_type", "2");
-        applyArgusContext(params, headers);
+        applyArgusContext(params, headers, snapshot);
         JSONObject data = requestJson(SELF_API, params, headers, false);
         if (data == null) {
             return null;
@@ -274,10 +292,12 @@ public class DouyinApi {
         LinkedHashMap<String, String> params = baseParams();
         params.put("aweme_id", awemeId);
         boolean isNote = originalUrl != null && originalUrl.contains("/note/");
+        // 请求入口一次性快照，确保一次请求的 Header 与 Argus 参数不会混用新旧 Cookie。
+        String cookieForRequest = cookieSnapshot();
         Map<String, String> headers = buildHeaders(isNote
                 ? "https://www.douyin.com/note/" + awemeId
-                : "https://www.douyin.com/video/" + awemeId);
-        applyArgusContext(params, headers);
+                : "https://www.douyin.com/video/" + awemeId, cookieForRequest);
+        applyArgusContext(params, headers, cookieForRequest);
 
         JSONObject data = requestJson(DETAIL_API, params, headers);
         if (data == null && !isNote) {
@@ -310,7 +330,8 @@ public class DouyinApi {
         if (secUid == null || secUid.isEmpty()) {
             return result;
         }
-        Map<String, String> headers = buildHeaders("https://www.douyin.com/");
+        String cookieForRequest = cookieSnapshot();
+        Map<String, String> headers = buildHeaders("https://www.douyin.com/", cookieForRequest);
         long maxCursor = 0;
         for (int page = 0; page < maxPages; page++) {
             LinkedHashMap<String, String> params = baseParams();
@@ -324,7 +345,7 @@ public class DouyinApi {
             params.put("whale_cut_token", "");
             params.put("cut_version", "1");
             params.put("publish_video_strategy_type", "2");
-            applyArgusContext(params, headers);
+            applyArgusContext(params, headers, cookieForRequest);
 
             JSONObject data = requestJson(POST_API, params, headers);
             if (data == null) {
@@ -476,7 +497,7 @@ public class DouyinApi {
         return params;
     }
 
-    private Map<String, String> buildHeaders(String referer) {
+    private Map<String, String> buildHeaders(String referer, String cookieSnapshot) {
         Map<String, String> headers = new LinkedHashMap<>();
         headers.put("User-Agent", UA);
         headers.put("Accept", "application/json, text/plain, */*");
@@ -486,15 +507,16 @@ public class DouyinApi {
         headers.put("Sec-Fetch-Site", "same-site");
         headers.put("Sec-Fetch-Mode", "cors");
         headers.put("Sec-Fetch-Dest", "empty");
-        if (cookie != null && !cookie.isEmpty()) {
-            headers.put("Cookie", cookie);
+        if (cookieSnapshot != null && !cookieSnapshot.isEmpty()) {
+            headers.put("Cookie", cookieSnapshot);
         }
         return headers;
     }
 
-    /** 补全 Argus 网关要求的 uifid / verifyFp 字段。 */
-    private void applyArgusContext(LinkedHashMap<String, String> params, Map<String, String> headers) {
-        Map<String, String> cookies = parseCookie(cookie);
+    /** 补全 Argus 网关要求的 uifid / verifyFp 字段（只使用请求级 Cookie 快照）。 */
+    private void applyArgusContext(LinkedHashMap<String, String> params, Map<String, String> headers,
+                                   String cookieSnapshot) {
+        Map<String, String> cookies = parseCookie(cookieSnapshot);
         String uifid = cookies.get("UIFID");
         if (uifid == null || uifid.isEmpty()) {
             uifid = cookies.get("UIFID_TEMP");

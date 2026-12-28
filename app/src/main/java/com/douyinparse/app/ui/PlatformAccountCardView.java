@@ -68,8 +68,19 @@ public class PlatformAccountCardView extends LinearLayout {
             return;
         }
         platform = snapshot.platform;
-        boolean xhs = platform == PlatformType.XHS;
-        avatar.setImageResource(xhs ? R.drawable.platform_xhs : R.drawable.platform_douyin);
+        int avatarRes;
+        int loginEntryRes;
+        if (platform == PlatformType.XHS) {
+            avatarRes = R.drawable.platform_xhs;
+            loginEntryRes = R.string.login_entry_xhs;
+        } else if (platform == PlatformType.KUAISHOU) {
+            avatarRes = R.drawable.platform_kuaishou;
+            loginEntryRes = R.string.login_entry_kuaishou;
+        } else {
+            avatarRes = R.drawable.platform_douyin;
+            loginEntryRes = R.string.login_entry_douyin;
+        }
+        avatar.setImageResource(avatarRes);
         avatar.setContentDescription(snapshot.platformName);
         platformName.setText(snapshot.platformName);
         accountName.setText(snapshot.accountName);
@@ -80,8 +91,7 @@ public class PlatformAccountCardView extends LinearLayout {
         } else {
             cookiePreview.setText(R.string.cookie_preview_empty);
         }
-        loginButton.setText(snapshot.hasCookie ? R.string.login_relogin
-                : (xhs ? R.string.login_entry_xhs : R.string.login_entry_douyin));
+        loginButton.setText(snapshot.hasCookie ? R.string.login_relogin : loginEntryRes);
         logoutButton.setVisibility(snapshot.hasCookie ? View.VISIBLE : View.INVISIBLE);
         logoutButton.setEnabled(snapshot.hasCookie);
         loginButton.setOnClickListener(v -> {

@@ -123,12 +123,17 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content" />
 
+                <com.douyinparse.app.ui.PlatformAccountCardView
+                    android:id="@+id/login_center_card_kuaishou"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
                     android:gravity="center"
-                    android:text="登录态与 Cookie 仅保存在本机 · 两个平台互不读取"
+                    android:text="登录态与 Cookie 仅保存在本机 · 各平台互不读取"
                     android:textColor="@color/ink_3"
                     android:textSize="11.5sp" />
             </LinearLayout>

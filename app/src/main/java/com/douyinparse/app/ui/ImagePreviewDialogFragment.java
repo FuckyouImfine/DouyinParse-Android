@@ -1,6 +1,7 @@
 package com.douyinparse.app.ui;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.Dialog;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -889,13 +890,15 @@ public class ImagePreviewDialogFragment extends DialogFragment {
             return new PageHolder(itemBinding);
         }
 
+        // 所有异步/延迟回调均已通过 holder.getBindingAdapterPosition() 获取实时位置；
+// onBind 内仅同步使用 position，lint 对含 DismissListener 匿名类的绑定方法存在保守误报。
+        @SuppressLint("RecyclerView")
         @Override
         public void onBindViewHolder(@NonNull PageHolder holder, int position) {
             String url = urls.get(position);
             ItemPreviewPageBinding item = holder.binding;
             item.previewLiveVideo.setStateListener(null);
             item.previewLiveVideo.stop();
-            holder.position = position;
             holder.liveVideoUrl = liveVideoUrlAt(position, url);
             pageLoaded.put(position, false);
             item.previewImage.setZoomListener(null);
@@ -945,10 +948,16 @@ public class ImagePreviewDialogFragment extends DialogFragment {
                 }
             });
             item.previewImage.setZoomListener(
-                    factor -> onZoomChanged(position, factor));
-            item.previewImage.setTapListener(() -> onImageTapped(position));
-            item.previewRetry.setOnClickListener(
-                    v -> loadImage(holder, url, position));
+                    factor -> onZoomChanged(holder.getBindingAdapterPosition(), factor));
+            item.previewImage.setTapListener(
+                    () -> onImageTapped(holder.getBindingAdapterPosition()));
+            item.previewRetry.setOnClickListener(v -> {
+                int adapterPosition = holder.getBindingAdapterPosition();
+                if (adapterPosition != RecyclerView.NO_POSITION
+                        && adapterPosition < urls.size()) {
+                    loadImage(holder, urls.get(adapterPosition));
+                }
+            });
             if (holder.liveVideoUrl != null) {
                 item.previewLiveVideo.setStateListener(state -> {
                     if (holder.getBindingAdapterPosition() == currentIndex) {
@@ -960,7 +969,7 @@ public class ImagePreviewDialogFragment extends DialogFragment {
                 currentPageLoaded = false;
                 refreshPreviewChrome(false);
             }
-            loadImage(holder, url, position);
+            loadImage(holder, url);
         }
 
         private void applyLiveDismissDrag(LivePhotoView view, float progress) {
@@ -974,26 +983,35 @@ public class ImagePreviewDialogFragment extends DialogFragment {
             view.setScaleY(scale);
         }
 
-        private void loadImage(PageHolder holder, String url, int position) {
-            pageLoaded.put(position, false);
+        private void loadImage(PageHolder holder, String url) {
+            int adapterPosition = holder.getBindingAdapterPosition();
+            if (adapterPosition == RecyclerView.NO_POSITION) {
+                return;
+            }
+            pageLoaded.put(adapterPosition, false);
             holder.stopLive();
             holder.binding.previewLoading.setVisibility(View.VISIBLE);
             holder.binding.previewError.setVisibility(View.GONE);
-            if (position == currentIndex) {
+            if (adapterPosition == currentIndex) {
                 currentPageLoaded = false;
                 currentLiveState = LivePhotoView.STATE_IDLE;
                 refreshPreviewChrome(false);
             }
+            final String loadUrl = url;
             Glide.with(ImagePreviewDialogFragment.this)
-                    .load(url)
+                    .load(loadUrl)
                     .listener(new RequestListener<Drawable>() {
                         @Override
                         public boolean onLoadFailed(@Nullable GlideException e, Object model,
                                                     Target<Drawable> target, boolean isFirstResource) {
+                            int pos = holder.getBindingAdapterPosition();
                             holder.binding.previewLoading.setVisibility(View.GONE);
                             holder.binding.previewError.setVisibility(View.VISIBLE);
-                            pageLoaded.put(position, false);
-                            if (position == currentIndex) {
+                            if (pos == RecyclerView.NO_POSITION) {
+                                return false;
+                            }
+                            pageLoaded.put(pos, false);
+                            if (pos == currentIndex) {
                                 currentPageLoaded = false;
                                 refreshPreviewChrome(false);
                             }
@@ -1004,10 +1022,14 @@ public class ImagePreviewDialogFragment extends DialogFragment {
                         public boolean onResourceReady(Drawable resource, Object model,
                                                        Target<Drawable> target, DataSource dataSource,
                                                        boolean isFirstResource) {
+                            int pos = holder.getBindingAdapterPosition();
                             holder.binding.previewLoading.setVisibility(View.GONE);
                             holder.binding.previewError.setVisibility(View.GONE);
-                            pageLoaded.put(position, true);
-                            if (position == currentIndex) {
+                            if (pos == RecyclerView.NO_POSITION) {
+                                return false;
+                            }
+                            pageLoaded.put(pos, true);
+                            if (pos == currentIndex) {
                                 currentPageLoaded = true;
                                 refreshPreviewChrome(true);
                                 maybeStartLivePlayback();
@@ -1036,7 +1058,6 @@ public class ImagePreviewDialogFragment extends DialogFragment {
 
         class PageHolder extends RecyclerView.ViewHolder {
             final ItemPreviewPageBinding binding;
-            int position;
             @Nullable
             String liveVideoUrl;
 

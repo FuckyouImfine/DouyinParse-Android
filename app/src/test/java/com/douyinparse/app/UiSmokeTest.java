@@ -423,7 +423,7 @@ public class UiSmokeTest {
         activity.findViewById(R.id.btn_paste).performClick();
         idle();
 
-        assertEquals("请输入抖音或小红书分享链接", ShadowToast.getTextOfLatestToast());
+        assertEquals("请输入抖音、小红书或快手分享链接", ShadowToast.getTextOfLatestToast());
         TextView input = activity.findViewById(R.id.input_text);
         assertEquals("非法链接不应写入输入框", "", input.getText().toString());
 
@@ -432,7 +432,7 @@ public class UiSmokeTest {
         input.setText("https://www.bilibili.com/");
         activity.findViewById(R.id.btn_parse).performClick();
         idle();
-        assertEquals("请输入抖音或小红书分享链接", ShadowToast.getTextOfLatestToast());
+        assertEquals("请输入抖音、小红书或快手分享链接", ShadowToast.getTextOfLatestToast());
         assertEquals("校验失败不应弹出登录/进入解析", 0, ShadowDialog.getShownDialogs().size());
     }
 

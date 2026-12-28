@@ -8,6 +8,7 @@ import android.util.Log;
 
 import com.douyinparse.app.cache.model.ParseCacheEntry;
 import com.douyinparse.app.core.model.UnifiedParseResult;
+import com.douyinparse.app.core.network.RequestDeadline;
 import com.douyinparse.app.core.parser.ParserResult;
 import com.douyinparse.app.core.platform.PlatformDetector;
 import com.douyinparse.app.core.platform.PlatformRouteResult;
@@ -235,13 +236,28 @@ public final class ParseRepository {
             return;
         }
         PlatformRouteResult targetRoute = initialRoute;
-        if (PlatformDetector.requiresRedirectVerification(initialRoute.host)) {
-            PlatformRouteResult resolved = engine.resolveRedirect(initialRoute);
+        RequestDeadline kuaishouDeadline = ensureKuaishouDeadline(control, initialRoute.platform);
+        if (PlatformDetector.requiresRedirectVerification(initialRoute)) {
+            if (kuaishouDeadline != null && !kuaishouDeadline.ensureActive()) {
+                complete(join, FlightResult.failure(deadlineFailure(initialRoute.platform,
+                        kuaishouDeadline)));
+                return;
+            }
+            PlatformRouteResult resolved = kuaishouDeadline != null
+                    ? engine.resolveRedirect(initialRoute, kuaishouDeadline)
+                    : engine.resolveRedirect(initialRoute);
             if (isCancelled(control, join.flight)) {
                 complete(join, FlightResult.failure(cancelledFailure(initialRoute.platform)));
                 return;
             }
             if (resolved == null || !resolved.isSuccess()) {
+                if (initialRoute.platform == PlatformType.KUAISHOU && resolved != null
+                        && resolved.error == PlatformRouteResult.Error.REDIRECT_TIMEOUT) {
+                    complete(join, FlightResult.failure(ParserResult.failureWithMeta(
+                            initialRoute.platform, "PARSE_TIMEOUT", "解析超时，请稍后重试",
+                            0, "", false, false, "TIMEOUT")));
+                    return;
+                }
                 ParserResult failure = resolved == null
                         ? ParserResult.failure(initialRoute.platform, "REDIRECT_FAILED",
                         "短链接重定向失败")
@@ -270,7 +286,7 @@ public final class ParseRepository {
                             workValue -> complete(parentFlight, workValue),
                             (workJoin, workControl) ->
                                     runParseFlowWithCacheCheck(workJoin, workControl, finalRoute, workKey),
-                            false);
+                            false, kuaishouDeadline);
                     if (!control.finished) {
                         control.childKey = workKey;
                         control.childJoin = childStart.join;
@@ -349,13 +365,28 @@ public final class ParseRepository {
             return;
         }
         PlatformRouteResult targetRoute = route;
-        if (PlatformDetector.requiresRedirectVerification(route.host)) {
-            PlatformRouteResult resolved = engine.resolveRedirect(route);
+        RequestDeadline kuaishouDeadline = ensureKuaishouDeadline(control, route.platform);
+        if (PlatformDetector.requiresRedirectVerification(route)) {
+            if (kuaishouDeadline != null && !kuaishouDeadline.ensureActive()) {
+                complete(join, FlightResult.failure(deadlineFailure(activeEntry.platform,
+                        kuaishouDeadline)));
+                return;
+            }
+            PlatformRouteResult resolved = kuaishouDeadline != null
+                    ? engine.resolveRedirect(route, kuaishouDeadline)
+                    : engine.resolveRedirect(route);
             if (isCancelled(control, join.flight)) {
                 complete(join, FlightResult.failure(cancelledFailure(activeEntry.platform)));
                 return;
             }
             if (resolved == null || !resolved.isSuccess()) {
+                if (route.platform == PlatformType.KUAISHOU && resolved != null
+                        && resolved.error == PlatformRouteResult.Error.REDIRECT_TIMEOUT) {
+                    complete(join, FlightResult.failure(ParserResult.failureWithMeta(
+                            activeEntry.platform, "PARSE_TIMEOUT", "解析超时，请稍后重试",
+                            0, "", false, false, "TIMEOUT")));
+                    return;
+                }
                 ParserResult failure = resolved == null
                         ? ParserResult.failure(activeEntry.platform, "REDIRECT_FAILED",
                         "短链接重定向失败")
@@ -386,7 +417,7 @@ public final class ParseRepository {
             if (!route.isSuccess() || route.platform != entry.platform) {
                 continue;
             }
-            if (!PlatformDetector.requiresRedirectVerification(route.host)) {
+            if (!PlatformDetector.requiresRedirectVerification(route)) {
                 return route;
             }
             if (shortFallback == null) {
@@ -459,9 +490,20 @@ public final class ParseRepository {
     private void runParseFlow(ParseSingleFlight.Join<FlightResult> join, ParseTaskControl control,
                               PlatformRouteResult route, String requestKey) {
         ParserResult finalFailure = null;
-        for (int attempt = 1; attempt <= retryConfig.maxAttempts; attempt++) {
+        RequestDeadline kuaishouDeadline = ensureKuaishouDeadline(control, route.platform);
+        // 快手请求只允许共享同一个 15 秒 RequestDeadline；外层只等待该预算，不执行通用重试/退避。
+        int maxAttempts = route.platform == PlatformType.KUAISHOU
+                ? 1 : retryConfig.maxAttempts;
+        long parseTimeoutMs = route.platform == PlatformType.KUAISHOU
+                ? RequestDeadline.DEFAULT_TIMEOUT_MS : retryConfig.parseTimeoutMs;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             if (isCancelled(control, join.flight)) {
                 complete(join, FlightResult.failure(cancelledFailure(route.platform)));
+                return;
+            }
+            if (kuaishouDeadline != null && !kuaishouDeadline.ensureActive()) {
+                complete(join, FlightResult.failure(deadlineFailure(route.platform,
+                        kuaishouDeadline)));
                 return;
             }
             activeControl.set(control);
@@ -472,8 +514,10 @@ public final class ParseRepository {
                     complete(join, FlightResult.failure(cancelledFailure(route.platform)));
                     return;
                 }
-                result = engine.parseBlocking(route, retryConfig.parseTimeoutMs,
-                        control.cancelled);
+                result = kuaishouDeadline != null
+                        ? engine.parseBlocking(route, kuaishouDeadline.timeoutMillis(),
+                        control.cancelled, kuaishouDeadline)
+                        : engine.parseBlocking(route, parseTimeoutMs, control.cancelled);
             } catch (RuntimeException e) {
                 result = ParserResult.failureWithMeta(route.platform, "PARSE_EXCEPTION",
                         messageOf(e), 0, "", false, false, "UNKNOWN");
@@ -504,7 +548,7 @@ public final class ParseRepository {
                 break;
             }
             finalFailure = result;
-            if (attempt >= retryConfig.maxAttempts || !isRetryable(result)) {
+            if (attempt >= maxAttempts || !isRetryable(result)) {
                 break;
             }
             long delay = retryDelay(attempt, result);
@@ -791,6 +835,10 @@ public final class ParseRepository {
                 addAlias(aliases, data.douyinAweme.pageUrl());
             } else if (data.platformType == PlatformType.XHS && data.xhsData != null) {
                 addAlias(aliases, data.xhsData.sourceUrl);
+            } else if (data.platformType == PlatformType.KUAISHOU && data.kuaishouData != null) {
+                addAlias(aliases, data.kuaishouData.sourceUrl);
+                addAlias(aliases, data.kuaishouData.resolvedUrl);
+                addAlias(aliases, data.kuaishouData.canonicalUrl);
             }
         }
         return aliases;
@@ -811,6 +859,15 @@ public final class ParseRepository {
             ParseSingleFlight.Listener<FlightResult> listener,
             FlightRunner runner,
             boolean forceRefresh) {
+        return startOwnedFlight(key, listener, runner, forceRefresh, null);
+    }
+
+    private FlightStart startOwnedFlight(
+            String key,
+            ParseSingleFlight.Listener<FlightResult> listener,
+            FlightRunner runner,
+            boolean forceRefresh,
+            RequestDeadline inheritedDeadline) {
         final String flightKey = key == null ? "" : key;
         ParseSingleFlight.Join<FlightResult> join =
                 singleFlight.join(flightKey, listener, forceRefresh);
@@ -818,6 +875,7 @@ public final class ParseRepository {
             return new FlightStart(join, null);
         }
         final ParseTaskControl control = new ParseTaskControl(flightKey, join.flight);
+        control.deadline = inheritedDeadline;
         synchronized (controls) {
             controls.put(flightKey, control);
         }
@@ -952,6 +1010,36 @@ public final class ParseRepository {
         }
     }
 
+    private static RequestDeadline ensureKuaishouDeadline(ParseTaskControl control,
+                                                           PlatformType platform) {
+        if (control == null || platform != PlatformType.KUAISHOU) {
+            return null;
+        }
+        RequestDeadline existing = control.deadline;
+        if (existing != null) {
+            existing.armExpiryWatchdog();
+            return existing;
+        }
+        synchronized (control.gate) {
+            if (control.deadline == null) {
+                RequestDeadline created = new RequestDeadline();
+                created.armExpiryWatchdog();
+                control.deadline = created;
+            }
+            return control.deadline;
+        }
+    }
+
+    private static ParserResult deadlineFailure(PlatformType platform,
+                                                RequestDeadline deadline) {
+        if (deadline != null && deadline.isCancelled()) {
+            return ParserResult.failureWithMeta(platform, "PARSE_CANCELLED", "解析已取消",
+                    0, "", false, false, "CANCELLED");
+        }
+        return ParserResult.failureWithMeta(platform, "PARSE_TIMEOUT", "解析超时，请稍后重试",
+                0, "", false, false, "TIMEOUT");
+    }
+
     /** 调用方必须持有 control.gate。幂等：即使上次清理只完成一半也可安全重试。 */
     private void finishControlLocked(ParseTaskControl control,
                                      ParseSingleFlight.Flight<FlightResult> flight) {
@@ -961,8 +1049,13 @@ public final class ParseRepository {
         control.finished = true;
         control.childJoin = null;
         control.childKey = null;
+        RequestDeadline deadline = control.deadline;
+        control.deadline = null;
         synchronized (controls) {
             controls.remove(flight.key, control);
+        }
+        if (deadline != null) {
+            deadline.close();
         }
     }
 
@@ -1407,11 +1500,23 @@ public final class ParseRepository {
     }
 
     private void applyCancelPlan(CancelPlan plan) {
+        cancelDeadline(plan.control);
+        cancelDeadline(plan.childControl);
         if (plan.control != null && activeControl.get() == plan.control) {
             engine.cancel();
         }
         if (plan.childControl != null && activeControl.get() == plan.childControl) {
             engine.cancel();
+        }
+    }
+
+    private static void cancelDeadline(ParseTaskControl control) {
+        if (control == null) {
+            return;
+        }
+        RequestDeadline deadline = control.deadline;
+        if (deadline != null) {
+            deadline.cancel();
         }
     }
 
@@ -1474,6 +1579,7 @@ public final class ParseRepository {
         final Object gate = new Object();
         boolean finished;
         boolean committed;
+        volatile RequestDeadline deadline;
         ParseSingleFlight.Join<FlightResult> childJoin;
         String childKey;
 

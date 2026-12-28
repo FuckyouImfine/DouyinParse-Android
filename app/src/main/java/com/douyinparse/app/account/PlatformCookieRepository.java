@@ -6,10 +6,12 @@ import androidx.annotation.VisibleForTesting;
 
 import com.douyinparse.app.App;
 import com.douyinparse.app.core.cookie.DouyinCookieProvider;
+import com.douyinparse.app.core.cookie.KuaishouCookieProvider;
 import com.douyinparse.app.core.cookie.PlatformCookieProvider;
 import com.douyinparse.app.core.cookie.WebViewCookieCleanupSession;
 import com.douyinparse.app.core.cookie.XhsCookieProvider;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.kuaishou.security.KuaishouCookiePolicy;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
 
@@ -17,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -34,6 +37,22 @@ public final class PlatformCookieRepository {
 
     public interface CleanupCallback {
         void onComplete(WebViewCookieCleanupSession.Result result);
+    }
+
+    /** Cookie 内容变更通知：供校验服务在保存/清除 Cookie 时同步使旧任务 generation 失效。 */
+    public interface CookieMutationListener {
+        void onCookieMutated(PlatformType platform);
+    }
+
+    /** 原子读取的 Cookie 快照（原文 + 状态版本号），版本号每次保存/清除递增。 */
+    public static final class CookieState {
+        public final String cookie;
+        public final long revision;
+
+        CookieState(String cookie, long revision) {
+            this.cookie = cookie == null ? "" : cookie;
+            this.revision = revision;
+        }
     }
 
     public static final class SaveResult {
@@ -71,15 +90,30 @@ public final class PlatformCookieRepository {
     private final Context context;
     private final Map<PlatformType, PlatformCookieProvider> providers = new LinkedHashMap<>();
     private final CookieMetadataStore metadataStore;
+    /** 统一保护 Cookie 内容、元数据、账号资料和 revision 的进程内原子状态转换。 */
+    private final Object stateLock = new Object();
+    private final Map<PlatformType, Long> revisions = new EnumMap<>(PlatformType.class);
+    private volatile CookieMutationListener mutationListener;
 
     public PlatformCookieRepository(Context context) {
         this.context = context.getApplicationContext();
         providers.put(PlatformType.DOUYIN, new DouyinCookieProvider());
         providers.put(PlatformType.XHS, new XhsCookieProvider());
+        providers.put(PlatformType.KUAISHOU, new KuaishouCookieProvider());
         this.metadataStore = new CookieMetadataStore(this.context);
     }
 
+    public void setCookieMutationListener(CookieMutationListener listener) {
+        this.mutationListener = listener;
+    }
+
     public CookieSnapshot snapshot(PlatformType platform) {
+        synchronized (stateLock) {
+            return snapshotLocked(platform);
+        }
+    }
+
+    private CookieSnapshot snapshotLocked(PlatformType platform) {
         PlatformCookieProvider provider = providers.get(platform);
         if (provider == null) {
             return new CookieSnapshot(platform, false, "", 0L, 0L,
@@ -106,6 +140,17 @@ public final class PlatformCookieRepository {
         }
         return new CookieSnapshot(platform, true, CookieMask.preview(cookie),
                 meta.updatedAt, validatedAt, status, reason);
+    }
+
+    private long revisionLocked(PlatformType platform) {
+        Long value = revisions.get(platform);
+        return value == null ? 0L : value;
+    }
+
+    private long bumpRevisionLocked(PlatformType platform) {
+        long next = revisionLocked(platform) + 1L;
+        revisions.put(platform, next);
+        return next;
     }
 
     /** 校验输入 Cookie 格式；仅返回脱敏预览与错误原因。 */
@@ -138,6 +183,11 @@ public final class PlatformCookieRepository {
         } else if (platform == PlatformType.XHS) {
             if (safeTrim(parsed.pairs.get("web_session")).isEmpty()) {
                 return CookieInputValidation.error("Cookie 缺少 web_session 字段");
+            }
+        } else if (platform == PlatformType.KUAISHOU) {
+            // 快手 Cookie 没有必须存在的单一字段名；接受任意合法 name=value 组合。
+            if (parsed.pairs.isEmpty()) {
+                return CookieInputValidation.error("请粘贴 Cookie 字符串");
             }
         } else {
             return CookieInputValidation.error("不支持的平台");
@@ -174,7 +224,8 @@ public final class PlatformCookieRepository {
                     continue;
                 }
                 if (firstPart && isBarePrimaryCandidate(platform, item)) {
-                    String primary = platform == PlatformType.XHS ? "web_session" : "sessionid";
+                    String primary = platform == PlatformType.XHS ? "web_session"
+                            : platform == PlatformType.KUAISHOU ? "kuaishou_cookie" : "sessionid";
                     out.pairs.put(primary, item);
                     firstPart = false;
                     continue;
@@ -223,11 +274,16 @@ public final class PlatformCookieRepository {
         if (platform == PlatformType.XHS) {
             return value.equals("xiaohongshu.com") || value.endsWith(".xiaohongshu.com");
         }
+        if (platform == PlatformType.KUAISHOU) {
+            // 仅用于导入时识别 Cookie 文本里混入的官方 Domain token；不用于网络发送判断。
+            return KuaishouCookiePolicy.isCookieAcceptDomainToken(value);
+        }
         return false;
     }
 
     private static boolean isBarePrimaryCandidate(PlatformType platform, String item) {
-        if (platform != PlatformType.DOUYIN && platform != PlatformType.XHS) {
+        if (platform != PlatformType.DOUYIN && platform != PlatformType.XHS
+                && platform != PlatformType.KUAISHOU) {
             return false;
         }
         // 首段脏值若包含空白或引号（如 "sessionid"、Cookie: 等）仍判格式错误。
@@ -251,42 +307,83 @@ public final class PlatformCookieRepository {
             return SaveResult.failure(validation.errorMessage, snapshot(platform));
         }
         String normalized = parseCookiePairs(platform, normalizeCookie(raw)).canonical;
-        String before = safeTrim(provider.getCookie(context));
-        provider.saveCookie(context, normalized);
-        CookieMetadataStore.Metadata meta = new CookieMetadataStore.Metadata();
-        meta.updatedAt = System.currentTimeMillis();
-        meta.validatedAt = 0L;
-        meta.status = CookieStatus.UNVERIFIED;
-        meta.reason = "";
-        meta.cookieHash = fingerprint(normalized);
-        metadataStore.save(platform, meta);
-        if (platform == PlatformType.DOUYIN) {
-            if (!normalized.equals(before)) {
-                Prefs.clearProfile(context);
+        synchronized (stateLock) {
+            String before = safeTrim(provider.getCookie(context));
+            provider.saveCookie(context, normalized);
+            CookieMetadataStore.Metadata meta = new CookieMetadataStore.Metadata();
+            meta.updatedAt = System.currentTimeMillis();
+            meta.validatedAt = 0L;
+            meta.status = CookieStatus.UNVERIFIED;
+            meta.reason = "";
+            meta.cookieHash = fingerprint(normalized);
+            metadataStore.save(platform, meta);
+            if (platform == PlatformType.DOUYIN) {
+                if (!normalized.equals(before)) {
+                    Prefs.clearProfile(context);
+                }
+                syncDouyinApi(normalized);
             }
-            syncDouyinApi(normalized);
+            bumpRevisionLocked(platform);
+            notifyMutationLocked(platform);
+            return SaveResult.success(snapshotLocked(platform));
         }
-        return SaveResult.success(snapshot(platform));
     }
 
     /** 清除当前平台 Cookie 与资料；绝不触碰另一平台存储。 */
     public CookieSnapshot clearCookie(PlatformType platform) {
-        PlatformCookieProvider provider = providers.get(platform);
-        if (provider != null) {
-            provider.clearCookie(context);
+        synchronized (stateLock) {
+            PlatformCookieProvider provider = providers.get(platform);
+            if (provider != null) {
+                provider.clearCookie(context);
+            }
+            metadataStore.clear(platform);
+            if (platform == PlatformType.DOUYIN) {
+                Prefs.clearProfile(context);
+                syncDouyinApi("");
+            }
+            bumpRevisionLocked(platform);
+            notifyMutationLocked(platform);
+            return snapshotLocked(platform);
         }
-        metadataStore.clear(platform);
-        if (platform == PlatformType.DOUYIN) {
-            Prefs.clearProfile(context);
-            syncDouyinApi("");
+    }
+
+    private void notifyMutationLocked(PlatformType platform) {
+        CookieMutationListener listener = mutationListener;
+        if (listener != null) {
+            try {
+                listener.onCookieMutated(platform);
+            } catch (RuntimeException ignored) {
+                // 通知失败不能破坏 Cookie 状态一致性。
+            }
         }
-        return snapshot(platform);
+    }
+
+    /** 校验服务专用：原子返回当前 Cookie 原文与状态版本号，仅供业务层发起检测，不得交给 UI。 */
+    public CookieState readCookieState(PlatformType platform) {
+        synchronized (stateLock) {
+            PlatformCookieProvider provider = providers.get(platform);
+            String cookie = provider == null ? "" : safeTrim(provider.getCookie(context));
+            return new CookieState(cookie, revisionLocked(platform));
+        }
     }
 
     /** 校验服务专用：返回当前保存的 Cookie 原文，仅供业务层发起检测，不得交给 UI。 */
     public String getCookieForValidation(PlatformType platform) {
-        PlatformCookieProvider provider = providers.get(platform);
-        return provider == null ? "" : safeTrim(provider.getCookie(context));
+        return readCookieState(platform).cookie;
+    }
+
+    /** 原子判断 Cookie 是否仍为指定版本与指纹（防止旧校验任务写回/继续探测）。 */
+    public boolean isCookieCurrent(PlatformType platform, long expectedRevision,
+                                   String expectedHash) {
+        synchronized (stateLock) {
+            if (revisionLocked(platform) != expectedRevision) {
+                return false;
+            }
+            PlatformCookieProvider provider = providers.get(platform);
+            String current = provider == null ? "" : safeTrim(provider.getCookie(context));
+            return !current.isEmpty() && expectedHash != null
+                    && expectedHash.equals(fingerprint(current));
+        }
     }
 
     public String fingerprint(PlatformType platform, String cookie) {
@@ -299,32 +396,69 @@ public final class PlatformCookieRepository {
     public boolean recordValidationResult(PlatformType platform, String checkedCookieHash,
                                           CookieStatus status, long validatedAt, String reason,
                                           String nickname, String avatarUrl) {
-        String current = getCookieForValidation(platform);
-        if (current.isEmpty() || checkedCookieHash == null
-                || !checkedCookieHash.equals(fingerprint(current))) {
-            return false;
-        }
-        CookieMetadataStore.Metadata meta = metadataStore.load(platform);
-        meta.cookieHash = checkedCookieHash;
-        meta.status = status;
-        meta.validatedAt = validatedAt;
-        meta.reason = reason == null ? "" : reason;
-        if (meta.updatedAt <= 0L) {
-            meta.updatedAt = validatedAt;
-        }
-        metadataStore.save(platform, meta);
-        if (platform == PlatformType.DOUYIN) {
-            if (status == CookieStatus.VALID) {
-                String nicknameSafe = nickname == null ? "" : nickname;
-                String avatarSafe = avatarUrl == null ? "" : avatarUrl;
-                if (!nicknameSafe.isEmpty() || !avatarSafe.isEmpty()) {
-                    Prefs.setProfile(context, nicknameSafe, avatarSafe);
-                }
-            } else if (status == CookieStatus.INVALID) {
-                Prefs.clearProfile(context);
+        return recordValidationResult(platform, checkedCookieHash, -1L, status, validatedAt,
+                reason, nickname, avatarUrl);
+    }
+
+    /**
+     * 原子提交检测结果：在同一把状态锁内校验 Cookie 版本、指纹、元数据和账号资料，
+     * 若期间有保存/清除 Cookie，则整个提交丢弃，绝不覆盖新状态。
+     *
+     * @param expectedRevision 校验启动时捕获的 Cookie revision；小于 0 表示兼容旧调用仅校验指纹
+     */
+    public boolean recordValidationResult(PlatformType platform, String checkedCookieHash,
+                                          long expectedRevision, CookieStatus status,
+                                          long validatedAt, String reason, String nickname,
+                                          String avatarUrl) {
+        synchronized (stateLock) {
+            if (expectedRevision >= 0L && revisionLocked(platform) != expectedRevision) {
+                return false;
             }
+            PlatformCookieProvider provider = providers.get(platform);
+            String current = provider == null ? "" : safeTrim(provider.getCookie(context));
+            if (current.isEmpty() || checkedCookieHash == null
+                    || !checkedCookieHash.equals(fingerprint(current))) {
+                return false;
+            }
+            afterValidationHashVerifiedTestHook();
+            CookieMetadataStore.Metadata meta = metadataStore.load(platform);
+            meta.cookieHash = checkedCookieHash;
+            meta.status = status;
+            meta.validatedAt = validatedAt;
+            meta.reason = reason == null ? "" : reason;
+            if (meta.updatedAt <= 0L) {
+                meta.updatedAt = validatedAt;
+            }
+            metadataStore.save(platform, meta);
+            if (platform == PlatformType.DOUYIN) {
+                if (status == CookieStatus.VALID) {
+                    String nicknameSafe = nickname == null ? "" : nickname;
+                    String avatarSafe = avatarUrl == null ? "" : avatarUrl;
+                    if (!nicknameSafe.isEmpty() || !avatarSafe.isEmpty()) {
+                        Prefs.setProfile(context, nicknameSafe, avatarSafe);
+                    }
+                } else if (status == CookieStatus.INVALID) {
+                    Prefs.clearProfile(context);
+                }
+            }
+            return true;
         }
-        return true;
+    }
+
+    /** 测试钩子：位于状态锁内、元数据/资料写回之前，用于验证并发保存/清除不会插入中间态。 */
+    @VisibleForTesting
+    volatile Runnable validationCommitInterlock;
+
+    @VisibleForTesting
+    public void setValidationCommitInterlock(Runnable hook) {
+        this.validationCommitInterlock = hook;
+    }
+
+    private void afterValidationHashVerifiedTestHook() {
+        Runnable hook = validationCommitInterlock;
+        if (hook != null) {
+            hook.run();
+        }
     }
 
     /** 仅清理当前平台 WebView Cookie，等待异步回调与 flush 后回调结果。 */
@@ -339,6 +473,14 @@ public final class PlatformCookieRepository {
         }
         if (platform == PlatformType.XHS) {
             new XhsCookieProvider().clearWebViewSession(result -> {
+                if (callback != null) {
+                    callback.onComplete(result);
+                }
+            });
+            return;
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            new KuaishouCookieProvider().clearWebViewSession(result -> {
                 if (callback != null) {
                     callback.onComplete(result);
                 }

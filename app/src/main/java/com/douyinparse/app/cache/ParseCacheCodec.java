@@ -7,6 +7,7 @@ import com.douyinparse.app.core.Quality;
 import com.douyinparse.app.core.model.UnifiedMediaItem;
 import com.douyinparse.app.core.model.UnifiedParseResult;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.kuaishou.model.KuaishouWorkData;
 import com.douyinparse.app.xhs.model.XhsWorkData;
 
 import org.json.JSONArray;
@@ -22,7 +23,8 @@ import java.util.Iterator;
  */
 public final class ParseCacheCodec {
 
-    public static final String CODEC_VERSION = "parse-cache-codec-1";
+    public static final String CODEC_VERSION = "parse-cache-codec-2";
+    public static final String LEGACY_CODEC_VERSION = "parse-cache-codec-1";
 
     private ParseCacheCodec() {
     }
@@ -70,7 +72,9 @@ public final class ParseCacheCodec {
         }
         try {
             JSONObject root = new JSONObject(payload);
-            if (!CODEC_VERSION.equals(root.optString("codecVersion", ""))) {
+            String codecVersion = root.optString("codecVersion", "");
+            if (!CODEC_VERSION.equals(codecVersion)
+                    && !LEGACY_CODEC_VERSION.equals(codecVersion)) {
                 return null;
             }
             ParseCacheEntry entry = new ParseCacheEntry();
@@ -129,6 +133,10 @@ public final class ParseCacheCodec {
             if (result.xhsData != null) {
                 out.put("xhsData", encodeXhs(result.xhsData));
             }
+        } else if (result.platformType == PlatformType.KUAISHOU) {
+            if (result.kuaishouData != null) {
+                out.put("kuaishouData", encodeKuaishou(result.kuaishouData));
+            }
         }
         return out;
     }
@@ -148,6 +156,14 @@ public final class ParseCacheCodec {
                 return null;
             }
             return UnifiedParseResult.fromXhs(originalUrl, resolvedUrl, decodeXhs(xhsObj));
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            JSONObject kuaishouObj = obj.optJSONObject("kuaishouData");
+            if (kuaishouObj == null) {
+                return null;
+            }
+            return UnifiedParseResult.fromKuaishou(originalUrl, resolvedUrl,
+                    decodeKuaishou(kuaishouObj));
         }
         return null;
     }
@@ -319,6 +335,74 @@ public final class ParseCacheCodec {
         data.commentCount = o.optInt("commentCount", 0);
         data.shareCount = o.optInt("shareCount", 0);
         data.detailJson = textOrEmpty(o, "detailJson");
+        return data;
+    }
+
+    private static JSONObject encodeKuaishou(KuaishouWorkData data) throws JSONException {
+        JSONObject o = new JSONObject();
+        put(o, "workId", data.workId);
+        put(o, "sourceUrl", data.sourceUrl);
+        put(o, "resolvedUrl", data.resolvedUrl);
+        put(o, "canonicalUrl", data.canonicalUrl);
+        put(o, "authorId", data.authorId);
+        put(o, "authorName", data.authorName);
+        put(o, "authorAvatar", data.authorAvatar);
+        put(o, "title", data.title);
+        put(o, "caption", data.caption);
+        put(o, "coverUrl", data.coverUrl);
+        put(o, "mediaType", data.mediaType);
+        o.put("singleImage", data.singleImage);
+        o.put("publishTimestampMillis", data.publishTimestampMillis);
+        o.put("likeCount", data.likeCount);
+        o.put("viewCount", data.viewCount);
+        o.put("commentCount", data.commentCount);
+        o.put("shareCount", data.shareCount);
+        o.put("durationMs", data.durationMs);
+        put(o, "parserVariant", data.parserVariant);
+        put(o, "rawPhotoType", data.rawPhotoType);
+        put(o, "detailJson", data.detailJson);
+        JSONArray resources = new JSONArray();
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if (item != null) {
+                resources.put(encodeMediaItem(item));
+            }
+        }
+        o.put("mediaResources", resources);
+        return o;
+    }
+
+    private static KuaishouWorkData decodeKuaishou(JSONObject o) throws JSONException {
+        KuaishouWorkData data = new KuaishouWorkData();
+        data.workId = textOrEmpty(o, "workId");
+        data.sourceUrl = textOrEmpty(o, "sourceUrl");
+        data.resolvedUrl = textOrEmpty(o, "resolvedUrl");
+        data.canonicalUrl = textOrEmpty(o, "canonicalUrl");
+        data.authorId = textOrEmpty(o, "authorId");
+        data.authorName = textOrEmpty(o, "authorName");
+        data.authorAvatar = textOrEmpty(o, "authorAvatar");
+        data.title = textOrEmpty(o, "title");
+        data.caption = textOrEmpty(o, "caption");
+        data.coverUrl = textOrEmpty(o, "coverUrl");
+        data.mediaType = textOrEmpty(o, "mediaType");
+        data.singleImage = o.optBoolean("singleImage", false);
+        data.publishTimestampMillis = o.optLong("publishTimestampMillis", 0L);
+        data.likeCount = o.optInt("likeCount", -1);
+        data.viewCount = o.optInt("viewCount", -1);
+        data.commentCount = o.optInt("commentCount", -1);
+        data.shareCount = o.optInt("shareCount", -1);
+        data.durationMs = o.optLong("durationMs", 0L);
+        data.parserVariant = textOrEmpty(o, "parserVariant");
+        data.rawPhotoType = textOrEmpty(o, "rawPhotoType");
+        data.detailJson = textOrEmpty(o, "detailJson");
+        JSONArray resources = o.optJSONArray("mediaResources");
+        if (resources != null) {
+            for (int i = 0; i < resources.length(); i++) {
+                JSONObject item = resources.optJSONObject(i);
+                if (item != null) {
+                    data.mediaResources.add(decodeMediaItem(item));
+                }
+            }
+        }
         return data;
     }
 

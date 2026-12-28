@@ -103,6 +103,15 @@
                         android:layout_weight="1"
                         android:text="@string/platform_xhs"
                         android:textSize="13.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_cookie_tab_kuaishou"
+                        style="@style/Widget.App.QualityChip"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:text="@string/platform_kuaishou"
+                        android:textSize="13.5sp" />
                 </com.google.android.material.button.MaterialButtonToggleGroup>
 
                 <TextView

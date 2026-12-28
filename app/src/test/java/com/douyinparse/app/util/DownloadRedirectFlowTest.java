@@ -122,6 +122,46 @@ public class DownloadRedirectFlowTest {
     }
 
     @Test
+    public void d01TrailingDotHostIsRejectedConsistentlyForDownloadAndKuaishouMediaPolicy() {
+        assertFalse(DownloadRedirectPolicy.isTrusted(
+                PlatformType.XHS, "sns-img-bd.xhscdn.com."));
+        assertFalse(DownloadRedirectPolicy.isTrusted(
+                PlatformType.DOUYIN, "v3-web.douyinvod.com."));
+        assertFalse(DownloadRedirectPolicy.isTrusted(
+                PlatformType.KUAISHOU, "v1.kwaicdn.com.",
+                com.douyinparse.app.kuaishou.security.KuaishouHostPolicy.MediaPurpose.VIDEO));
+        for (String bad : new String[]{
+                "https://sns-img-bd.xhscdn.com./a.jpg",
+                "https://www.xiaohongshu.com./explore/1",
+                "https://v3-web.douyinvod.com./a.mp4"}) {
+            PlatformType platform = bad.contains("xhscdn") || bad.contains("xiaohongshu")
+                    ? PlatformType.XHS : PlatformType.DOUYIN;
+            try {
+                DownloadRedirectPolicy.validateInitial(bad, platform);
+                fail("尾随点 Host 必须拒绝: " + bad);
+            } catch (IOException expected) {
+                // expected
+            }
+        }
+        try {
+            DownloadRedirectPolicy.validateInitial("https://v1.kwaicdn.com./a.mp4",
+                    PlatformType.KUAISHOU,
+                    com.douyinparse.app.kuaishou.security.KuaishouHostPolicy.MediaPurpose.VIDEO);
+            fail("快手尾随点 Host 必须拒绝");
+        } catch (IOException expected) {
+            // expected
+        }
+        HttpUrl current = HttpUrl.parse("https://sns-img-bd.xhscdn.com/a.jpg");
+        try {
+            DownloadRedirectPolicy.resolveRedirect(current,
+                    "https://sns-img-bd.xhscdn.com./b.jpg", PlatformType.XHS);
+            fail("重定向到尾随点 Host 必须拒绝");
+        } catch (IOException expected) {
+            // expected
+        }
+    }
+
+    @Test
     public void trustedHttpIsUpgradedButArbitraryOrNonDefaultHttpIsRejected() throws Exception {
         assertEquals("https://sns-img-bd.xhscdn.com/a.jpg",
                 DownloadRedirectPolicy.validateInitial(

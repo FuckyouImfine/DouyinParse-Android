@@ -4,6 +4,7 @@ import com.douyinparse.app.core.Aweme;
 import com.douyinparse.app.core.Quality;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.download.DownloadNamingPolicy;
+import com.douyinparse.app.kuaishou.model.KuaishouWorkData;
 import com.douyinparse.app.xhs.model.XhsWorkData;
 
 import java.util.ArrayList;
@@ -43,6 +44,8 @@ public class UnifiedParseResult {
     public Aweme douyinAweme;
     /** 小红书专属扩展信息（WorkDetail / MediaResource / tags / collectedCount / detailJson）。 */
     public XhsWorkData xhsData;
+    /** 快手专属扩展信息（workId / author / 互动字段 / mediaResources / detailJson）。 */
+    public KuaishouWorkData kuaishouData;
 
     public static UnifiedParseResult fromDouyin(String originalUrl, String resolvedUrl, Aweme aweme) {
         UnifiedParseResult result = new UnifiedParseResult();
@@ -180,6 +183,50 @@ public class UnifiedParseResult {
         result.extras.put("shareCount", data.shareCount);
         result.extras.put("detailJson", result.detailJson);
         result.extras.put("mediaResources", new ArrayList<>(data.mediaResources));
+        return result;
+    }
+
+    public static UnifiedParseResult fromKuaishou(String originalUrl, String resolvedUrl,
+                                                  KuaishouWorkData data) {
+        UnifiedParseResult result = new UnifiedParseResult();
+        result.platformType = PlatformType.KUAISHOU;
+        result.originalUrl = originalUrl == null ? "" : originalUrl;
+        result.resolvedUrl = resolvedUrl == null ? "" : resolvedUrl;
+        result.kuaishouData = data;
+        if (data == null) {
+            return result;
+        }
+        result.title = data.title == null ? "" : data.title;
+        result.description = data.caption == null ? "" : data.caption;
+        result.author = data.authorName == null ? "" : data.authorName;
+        result.authorAvatar = data.authorAvatar == null ? "" : data.authorAvatar;
+        result.coverUrl = data.coverUrl == null ? "" : data.coverUrl;
+        result.mediaType = data.mediaType == null ? "unknown" : data.mediaType;
+        result.detailJson = data.detailJson == null ? "" : data.detailJson;
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if (item == null) {
+                continue;
+            }
+            if ("image".equals(item.mediaType)) {
+                result.images.add(item);
+            } else if ("video".equals(item.mediaType) || "live_video".equals(item.mediaType)) {
+                result.videos.add(item);
+            }
+        }
+        result.imageCount = result.images.size();
+        result.videoCount = result.videos.size();
+        // 快手第一阶段不提供经过验证的清晰度/原画/原图声明，质量列表保持为空。
+        result.extras.put("kuaishouWorkId", data.workId == null ? "" : data.workId);
+        result.extras.put("authorId", data.authorId == null ? "" : data.authorId);
+        result.extras.put("publishTimestampMillis", data.publishTimestampMillis);
+        result.extras.put("likeCount", data.likeCount);
+        result.extras.put("viewCount", data.viewCount);
+        result.extras.put("commentCount", data.commentCount);
+        result.extras.put("shareCount", data.shareCount);
+        result.extras.put("parserVariant", data.parserVariant == null ? "" : data.parserVariant);
+        result.extras.put("mediaResources", new ArrayList<>(data.mediaResources));
+        result.extras.put("singleImage", data.singleImage);
+        result.extras.put("detailJson", result.detailJson);
         return result;
     }
 }

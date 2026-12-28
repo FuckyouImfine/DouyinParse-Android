@@ -59,21 +59,18 @@ public class CookieCenterActivity extends AppCompatActivity {
         });
 
         binding.cookieCenterToolbar.setNavigationOnClickListener(v -> finish());
-        binding.cookiePlatformGroup.check(selectedPlatform == PlatformType.XHS
-                ? R.id.btn_cookie_tab_xhs : R.id.btn_cookie_tab_douyin);
+        binding.cookiePlatformGroup.check(tabIdFor(selectedPlatform));
         binding.cookiePlatformGroup.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked) {
                 return;
             }
-            PlatformType target = checkedId == R.id.btn_cookie_tab_xhs
-                    ? PlatformType.XHS : PlatformType.DOUYIN;
+            PlatformType target = platformForTabId(checkedId);
             if (target == selectedPlatform) {
                 return;
             }
             if (busy) {
                 // 忙碌时禁止切换平台，避免状态串台。
-                group.check(selectedPlatform == PlatformType.XHS
-                        ? R.id.btn_cookie_tab_xhs : R.id.btn_cookie_tab_douyin);
+                group.check(tabIdFor(selectedPlatform));
                 return;
             }
             selectedPlatform = target;
@@ -83,6 +80,36 @@ public class CookieCenterActivity extends AppCompatActivity {
         binding.cookieBtnValidate.setOnClickListener(v -> validateCurrent());
         binding.cookieBtnClear.setOnClickListener(v -> confirmClearCurrent());
         render();
+    }
+
+    private static int tabIdFor(PlatformType platform) {
+        if (platform == PlatformType.XHS) {
+            return R.id.btn_cookie_tab_xhs;
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            return R.id.btn_cookie_tab_kuaishou;
+        }
+        return R.id.btn_cookie_tab_douyin;
+    }
+
+    private static PlatformType platformForTabId(int checkedId) {
+        if (checkedId == R.id.btn_cookie_tab_xhs) {
+            return PlatformType.XHS;
+        }
+        if (checkedId == R.id.btn_cookie_tab_kuaishou) {
+            return PlatformType.KUAISHOU;
+        }
+        return PlatformType.DOUYIN;
+    }
+
+    private static int platformNameRes(PlatformType platform) {
+        if (platform == PlatformType.XHS) {
+            return R.string.platform_xhs;
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            return R.string.platform_kuaishou;
+        }
+        return R.string.platform_douyin;
     }
 
     @Override
@@ -95,7 +122,13 @@ public class CookieCenterActivity extends AppCompatActivity {
 
     private static PlatformType parsePlatform(Intent intent) {
         String id = intent == null ? null : intent.getStringExtra(EXTRA_PLATFORM);
-        return PlatformType.XHS.id.equals(id) ? PlatformType.XHS : PlatformType.DOUYIN;
+        if (PlatformType.XHS.id.equals(id)) {
+            return PlatformType.XHS;
+        }
+        if (PlatformType.KUAISHOU.id.equals(id)) {
+            return PlatformType.KUAISHOU;
+        }
+        return PlatformType.DOUYIN;
     }
 
     private PlatformCookieRepository repository() {
@@ -103,8 +136,11 @@ public class CookieCenterActivity extends AppCompatActivity {
     }
 
     private String platformName() {
-        return getString(selectedPlatform == PlatformType.XHS
-                ? R.string.platform_xhs : R.string.platform_douyin);
+        return getString(platformNameRes(selectedPlatform));
+    }
+
+    private String platformName(PlatformType platform) {
+        return getString(platformNameRes(platform));
     }
 
     @VisibleForTesting
@@ -116,19 +152,29 @@ public class CookieCenterActivity extends AppCompatActivity {
         if (binding == null) {
             return;
         }
-        boolean xhs = selectedPlatform == PlatformType.XHS;
+        boolean kuaishou = selectedPlatform == PlatformType.KUAISHOU;
         CookieSnapshot snapshot = repository().snapshot(selectedPlatform);
 
-        binding.cookiePlatformBadge.setImageResource(xhs
-                ? R.drawable.platform_xhs : R.drawable.platform_douyin);
+        int badgeRes = selectedPlatform == PlatformType.XHS
+                ? R.drawable.platform_xhs
+                : (kuaishou ? R.drawable.platform_kuaishou : R.drawable.platform_douyin);
+        binding.cookiePlatformBadge.setImageResource(badgeRes);
         binding.cookiePlatformBadge.setContentDescription(platformName());
         binding.cookiePlatformName.setText(platformName());
-        binding.cookiePlatformSubtitle.setText(xhs ? "独立存储 · 独立检测"
-                : "独立存储 · 独立检测");
+        binding.cookiePlatformSubtitle.setText(kuaishou
+                ? "独立存储 · 本地校验" : "独立存储 · 独立检测");
         binding.cookieIsolationNote.setText(getString(
                 R.string.cookie_platform_isolation, platformName()));
 
-        CookieUiText.apply(binding.cookiePlatformStatus, snapshot.status);
+        String statusOverride = "";
+        if (kuaishou) {
+            if (snapshot.status == CookieStatus.VALID) {
+                statusOverride = getString(R.string.kuaishou_cookie_status_local_valid);
+            } else if (snapshot.status == CookieStatus.INVALID) {
+                statusOverride = getString(R.string.kuaishou_cookie_status_invalid);
+            }
+        }
+        CookieUiText.apply(binding.cookiePlatformStatus, snapshot.status, statusOverride);
         binding.cookieValueConfig.setText(snapshot.configured
                 ? R.string.cookie_configured : R.string.cookie_not_configured);
 
@@ -145,7 +191,8 @@ public class CookieCenterActivity extends AppCompatActivity {
             binding.cookieValueResult.setText(R.string.cookie_state_unverified);
         } else {
             binding.cookieValueValidated.setText(validated);
-            binding.cookieValueResult.setText(CookieUiText.label(this, snapshot.status));
+            binding.cookieValueResult.setText(statusOverride.isEmpty()
+                    ? CookieUiText.label(this, snapshot.status) : statusOverride);
         }
 
         binding.cookieValuePreview.setText(snapshot.configured
@@ -154,6 +201,9 @@ public class CookieCenterActivity extends AppCompatActivity {
         String reason = snapshot.reason == null ? "" : snapshot.reason.trim();
         if (snapshot.configured && !reason.isEmpty()) {
             binding.cookieValueReason.setText(reason);
+            binding.cookieValueReason.setVisibility(View.VISIBLE);
+        } else if (kuaishou) {
+            binding.cookieValueReason.setText(R.string.kuaishou_cookie_validate_hint);
             binding.cookieValueReason.setVisibility(View.VISIBLE);
         } else if (snapshot.configured && snapshot.status == CookieStatus.UNVERIFIED) {
             binding.cookieValueReason.setText("已保存 Cookie，尚未进行有效性检测。");
@@ -171,6 +221,7 @@ public class CookieCenterActivity extends AppCompatActivity {
         binding.cookiePlatformGroup.setEnabled(!busy);
         binding.btnCookieTabDouyin.setEnabled(!busy);
         binding.btnCookieTabXhs.setEnabled(!busy);
+        binding.btnCookieTabKuaishou.setEnabled(!busy);
 
         if (busy) {
             binding.cookieBusyRow.setVisibility(View.VISIBLE);
@@ -204,7 +255,8 @@ public class CookieCenterActivity extends AppCompatActivity {
             return;
         }
         final PlatformType platform = selectedPlatform;
-        setBusy(true, getString(R.string.cookie_validating));
+        setBusy(true, getString(platform == PlatformType.KUAISHOU
+                ? R.string.kuaishou_cookie_validating : R.string.cookie_validating));
         CookieValidationService.StartResult start = AccountServices.get(this)
                 .validationService().validate(platform, result -> runOnUiThread(() -> {
                     if (binding == null || isFinishing() || isDestroyed()) {
@@ -219,9 +271,15 @@ public class CookieCenterActivity extends AppCompatActivity {
                     if (result.status == CookieStatus.NETWORK_UNAVAILABLE) {
                         toast(R.string.cookie_state_network_unavailable);
                     } else if (result.status == CookieStatus.INVALID) {
-                        toast(R.string.cookie_state_invalid);
+                        if (platform == PlatformType.KUAISHOU && !TextUtils.isEmpty(result.reason)) {
+                            toast(result.reason);
+                        } else {
+                            toast(R.string.cookie_state_invalid);
+                        }
                     } else if (result.status == CookieStatus.VALID) {
-                        toast(R.string.cookie_state_valid);
+                        toast(platform == PlatformType.KUAISHOU
+                                ? R.string.kuaishou_cookie_local_valid
+                                : R.string.cookie_state_valid);
                     } else if (result.status == CookieStatus.FAILED_UNKNOWN) {
                         toast(R.string.cookie_state_failed_unknown);
                     }
@@ -274,11 +332,9 @@ public class CookieCenterActivity extends AppCompatActivity {
             busyMessage = "";
             render();
             if (result.cleanupComplete) {
-                toast(getString(R.string.cookie_cleared_current, platform == PlatformType.XHS
-                        ? getString(R.string.platform_xhs) : getString(R.string.platform_douyin)));
+                toast(getString(R.string.cookie_cleared_current, platformName(platform)));
             } else {
-                String name = platform == PlatformType.XHS
-                        ? getString(R.string.platform_xhs) : getString(R.string.platform_douyin);
+                String name = platformName(platform);
                 toast(getString(R.string.cookie_cleared_current, name) + "；"
                         + getString(R.string.login_logout_cleanup_incomplete,
                         result.cleanupStatus == null ? "UNKNOWN" : result.cleanupStatus.name()));

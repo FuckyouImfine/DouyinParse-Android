@@ -18,7 +18,11 @@ public final class PlatformRouteResult {
         REDIRECT_LOOP,
         TOO_MANY_REDIRECTS,
         REDIRECT_HTTP_ERROR,
-        REDIRECT_INVALID_LOCATION
+        REDIRECT_INVALID_LOCATION,
+        REDIRECT_NOT_RESOLVED,
+        REDIRECT_TIMEOUT,
+        UNSUPPORTED_PATH,
+        KUAISHOU_ID_MISMATCH
     }
 
     public final PlatformType platform;
@@ -55,6 +59,16 @@ public final class PlatformRouteResult {
     public PlatformRouteResult withRedirectCount(int count) {
         return new PlatformRouteResult(platform, originalUrl, normalizedUrl, host, error, message,
                 Math.max(0, count));
+    }
+
+    /** 保留初始用户输入（短链原始 URL），供缓存别名与刷新链路使用。 */
+    public PlatformRouteResult withOriginalUrl(String original) {
+        String value = original == null ? "" : original;
+        if (originalUrl.equals(value)) {
+            return this;
+        }
+        return new PlatformRouteResult(platform, value, normalizedUrl, host, error, message,
+                redirectCount);
     }
 
     public PlatformRouteResult redirectedTo(String nextNormalizedUrl, String nextHost,
@@ -113,6 +127,14 @@ public final class PlatformRouteResult {
                 return "短链接重定向失败";
             case REDIRECT_INVALID_LOCATION:
                 return "短链接重定向目标无效";
+            case REDIRECT_NOT_RESOLVED:
+                return "短链接未返回有效跳转";
+            case REDIRECT_TIMEOUT:
+                return "短链接解析超时";
+            case UNSUPPORTED_PATH:
+                return "不支持的平台链接路径";
+            case KUAISHOU_ID_MISMATCH:
+                return "快手链接作品 ID 不一致";
             case INVALID_URL:
             default:
                 return "链接格式不正确";

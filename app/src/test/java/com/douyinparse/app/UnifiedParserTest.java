@@ -17,27 +17,72 @@ import com.douyinparse.app.core.platform.PlatformDetector;
 import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.xhs.adapter.XhsParserAdapter;
 import com.douyinparse.app.xhs.model.XhsIntegrationStatus;
+import com.douyinparse.app.xhs.network.XhsPage;
 
 import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
 
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 34)
 public class UnifiedParserTest {
 
-    @Test
-    public void xhsAdapterReturnsExplicitNotIntegratedWithoutFakeData() {
-        XhsParserAdapter adapter = new XhsParserAdapter();
-        assertEquals(XhsIntegrationStatus.NOT_INTEGRATED, adapter.getStatus());
-        final ParserResult[] holder = {null};
-        adapter.parse("https://www.xiaohongshu.com/explore/abc", result -> holder[0] = result);
-        assertNotNull(holder[0]);
-        assertFalse(holder[0].success);
-        assertNull("未接入时绝不能返回伪造数据", holder[0].data);
-        assertEquals(XhsParserAdapter.ERROR_NOT_INTEGRATED, holder[0].errorCode);
-        assertEquals("小红书解析模块尚未完成合法来源接入，请稍后使用。", holder[0].errorMessage);
-        assertEquals(PlatformType.XHS, holder[0].platformType);
+    private static final String XHS_HTML = "<html><head></head><body><script>"
+            + "window.__INITIAL_STATE__ = {\"note\":{\"noteDetailMap\":{\"65a1\":{\"note\":{"
+            + "\"noteId\":\"65a1\",\"title\":\"测试标题\",\"desc\":\"正文 #旅行\","
+            + "\"type\":\"normal\",\"user\":{\"userId\":\"u1\",\"nickname\":\"用户甲\"},"
+            + "\"tagList\":[{\"name\":\"旅行\"}],"
+            + "\"imageList\":[{\"urlDefault\":"
+            + "\"https://sns-img-bd.xhscdn.com/1040g2sg31abc\"}]}}}}}</script></body></html>";
+
+    private static XhsParserAdapter integratedXhs() {
+        return new XhsParserAdapter(
+                (url, cookie) -> new XhsPage(XHS_HTML, url, 200),
+                () -> "web_session=xhs-only");
+    }
+
+    private static ParserResult awaitLatch(CountDownLatch latch,
+                                           AtomicReference<ParserResult> holder) throws Exception {
+        assertTrue("等待异步解析回调超时", latch.await(5, TimeUnit.SECONDS));
+        assertNotNull(holder.get());
+        return holder.get();
     }
 
     @Test
-    public void unifiedParserDispatchesByDetectedPlatform() {
+    public void xhsIntegratedAdapterParsesProductionPathWithoutFakeData() throws Exception {
+        AtomicReference<String> seenCookie = new AtomicReference<>();
+        XhsParserAdapter adapter = new XhsParserAdapter(
+                (url, cookie) -> {
+                    seenCookie.set(cookie);
+                    return new XhsPage(XHS_HTML, url, 200);
+                },
+                () -> "web_session=xhs-only");
+        assertEquals(XhsIntegrationStatus.INTEGRATED, adapter.getStatus());
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<ParserResult> holder = new AtomicReference<>();
+        adapter.parse("https://www.xiaohongshu.com/explore/65a1", result -> {
+            holder.set(result);
+            latch.countDown();
+        });
+        ParserResult result = awaitLatch(latch, holder);
+        assertTrue(result.success);
+        assertEquals(PlatformType.XHS, result.platformType);
+        assertEquals("web_session=xhs-only", seenCookie.get());
+        assertNotNull(result.data);
+        assertNotNull(result.data.xhsData);
+        assertEquals("65a1", result.data.xhsData.workId);
+        assertEquals("测试标题", result.data.title);
+        assertNull(result.data.douyinAweme);
+    }
+
+    @Test
+    public void unifiedParserDispatchesByDetectedPlatform() throws Exception {
         final String[] routed = {""};
         ParserAdapter douyinFake = new ParserAdapter() {
             @Override
@@ -61,24 +106,109 @@ public class UnifiedParserTest {
                 return PlatformType.DOUYIN;
             }
         };
-        UnifiedParser parser = new UnifiedParser(douyinFake, new XhsParserAdapter());
+        AtomicReference<String> fetchedXhsUrl = new AtomicReference<>();
+        XhsParserAdapter integratedXhs = new XhsParserAdapter(
+                (url, cookie) -> {
+                    fetchedXhsUrl.set(url);
+                    return new XhsPage(XHS_HTML, url, 200);
+                },
+                () -> "web_session=xhs-only");
+        UnifiedParser parser = new UnifiedParser(douyinFake, integratedXhs);
         final ParserResult[] result = {null};
         parser.parse("https://www.douyin.com/video/123", r -> result[0] = r);
         assertNotNull(result[0]);
         assertTrue(result[0].success);
         assertEquals("https://www.douyin.com/video/123", routed[0]);
 
-        final ParserResult[] xhs = {null};
-        parser.parse("https://www.xiaohongshu.com/explore/abc", r -> xhs[0] = r);
-        assertNotNull(xhs[0]);
-        assertFalse(xhs[0].success);
-        assertEquals(XhsParserAdapter.ERROR_NOT_INTEGRATED, xhs[0].errorCode);
+        CountDownLatch xhsLatch = new CountDownLatch(1);
+        AtomicReference<ParserResult> xhs = new AtomicReference<>();
+        parser.parse("https://www.xiaohongshu.com/explore/65a1", r -> {
+            xhs.set(r);
+            xhsLatch.countDown();
+        });
+        ParserResult xhsResult = awaitLatch(xhsLatch, xhs);
+        assertTrue("生产集成适配器应解析成功", xhsResult.success);
+        assertEquals("https://www.xiaohongshu.com/explore/65a1", fetchedXhsUrl.get());
+        assertNotNull(xhsResult.data);
+        assertNotNull(xhsResult.data.xhsData);
 
         final ParserResult[] unknown = {null};
         parser.parse("https://example.com/?url=douyin.com", r -> unknown[0] = r);
         assertNotNull(unknown[0]);
         assertFalse(unknown[0].success);
         assertEquals("UNSUPPORTED_HOST", unknown[0].errorCode);
+    }
+
+    @Test
+    public void unifiedParserReportsXhsCookieMissingWithoutCallingFetcher() throws Exception {
+        AtomicInteger fetched = new AtomicInteger();
+        XhsParserAdapter adapter = new XhsParserAdapter(
+                (url, cookie) -> {
+                    fetched.incrementAndGet();
+                    return new XhsPage(XHS_HTML, url, 200);
+                }, () -> "   ");
+        UnifiedParser parser = new UnifiedParser(adapter);
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<ParserResult> holder = new AtomicReference<>();
+        parser.parse("https://www.xiaohongshu.com/explore/65a1", r -> {
+            holder.set(r);
+            latch.countDown();
+        });
+        ParserResult result = awaitLatch(latch, holder);
+        assertFalse(result.success);
+        assertEquals(XhsParserAdapter.ERROR_COOKIE_MISSING, result.errorCode);
+        assertNull(result.data);
+        assertEquals(0, fetched.get());
+    }
+
+    @Test
+    public void legacyDouyinAndXhsAdaptersUnaffectedByDeadlineTerminationChanges() throws Exception {
+        AtomicInteger parsed = new AtomicInteger();
+        AtomicInteger cancelled = new AtomicInteger();
+        ParserAdapter douyinFake = new ParserAdapter() {
+            @Override
+            public boolean supports(String normalizedUrl) {
+                return PlatformDetector.detectDirect(normalizedUrl).platform == PlatformType.DOUYIN;
+            }
+
+            @Override
+            public void parse(String normalizedUrl, Callback callback) {
+                parsed.incrementAndGet();
+                callback.onResult(ParserResult.success(PlatformType.DOUYIN,
+                        new UnifiedParseResult()));
+            }
+
+            @Override
+            public void cancel() {
+                cancelled.incrementAndGet();
+            }
+
+            @Override
+            public PlatformType getPlatformType() {
+                return PlatformType.DOUYIN;
+            }
+        };
+        XhsParserAdapter xhs = integratedXhs();
+        UnifiedParser parser = new UnifiedParser(douyinFake, xhs);
+        AtomicReference<ParserResult> douyin = new AtomicReference<>();
+        parser.parse("https://www.douyin.com/video/123", douyin::set);
+        assertNotNull(douyin.get());
+        assertTrue(douyin.get().success);
+        assertEquals(1, parsed.get());
+        parser.cancel();
+        assertEquals(1, cancelled.get());
+
+        CountDownLatch xhsLatch = new CountDownLatch(1);
+        AtomicReference<ParserResult> xhsResult = new AtomicReference<>();
+        parser.parse("https://www.xiaohongshu.com/explore/65a1", r -> {
+            xhsResult.set(r);
+            xhsLatch.countDown();
+        });
+        ParserResult result = awaitLatch(xhsLatch, xhsResult);
+        assertTrue(result.success);
+        assertEquals(XhsIntegrationStatus.INTEGRATED, xhs.getStatus());
+        assertNotNull(result.data.xhsData);
+        assertEquals("65a1", result.data.xhsData.workId);
     }
 
     @Test

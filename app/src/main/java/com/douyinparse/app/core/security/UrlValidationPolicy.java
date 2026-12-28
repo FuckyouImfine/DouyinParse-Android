@@ -1,6 +1,7 @@
 package com.douyinparse.app.core.security;
 
 import com.douyinparse.app.core.platform.PlatformRouteResult;
+import com.douyinparse.app.kuaishou.security.KuaishouHostPolicy;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -38,7 +39,10 @@ public final class UrlValidationPolicy {
     private static final Set<String> HTTPS_UPGRADE_HOSTS = new HashSet<>(Arrays.asList(
             "douyin.com", "www.douyin.com", "m.douyin.com", "v.douyin.com",
             "iesdouyin.com", "www.iesdouyin.com",
-            "xiaohongshu.com", "www.xiaohongshu.com", "xhslink.com", "xhslink.cn"));
+            "xiaohongshu.com", "www.xiaohongshu.com", "xhslink.com", "xhslink.cn",
+            "kuaishou.com", "www.kuaishou.com", "v.kuaishou.com",
+            "kuaishou.cn", "www.kuaishou.cn", "v.kuaishou.cn",
+            "v.m.chenzhongtech.com", "v.m.chenzhongtech.cn"));
 
     private UrlValidationPolicy() {
     }
@@ -180,7 +184,8 @@ public final class UrlValidationPolicy {
         if ("http".equals(scheme)) {
             String upgradeHost = uri.getHost();
             if (upgradeHost != null
-                    && HTTPS_UPGRADE_HOSTS.contains(upgradeHost.toLowerCase(Locale.ROOT))) {
+                    && (HTTPS_UPGRADE_HOSTS.contains(upgradeHost.toLowerCase(Locale.ROOT))
+                        || KuaishouHostPolicy.isPageTrustedHost(upgradeHost))) {
                 return validateSingle(upgradeToHttps(uri, upgradeHost));
             }
         }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/xhs_login_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -205,7 +206,7 @@
                                 android:layout_height="26dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_xhs_login_refresh"
-                                android:tint="#D92038" />
+                                app:tint="#D92038" />
 
                             <TextView
                                 android:id="@+id/tv_qr_expired_title"
@@ -242,7 +243,7 @@
                                 android:layout_height="26dp"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_xhs_login_check"
-                                android:tint="#146C3B" />
+                                app:tint="#146C3B" />
 
                             <TextView
                                 android:layout_width="wrap_content"
@@ -350,7 +351,7 @@
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_xhs_login_person"
-                                android:tint="@color/xhs_login_accent" />
+                                app:tint="@color/xhs_login_accent" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -383,7 +384,7 @@
                             android:layout_marginStart="8dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_xhs_login_chevron"
-                            android:tint="@color/xhs_login_chev" />
+                            app:tint="@color/xhs_login_chev" />
                     </LinearLayout>
 
                     <View
@@ -418,7 +419,7 @@
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_xhs_login_paste"
-                                android:tint="@color/xhs_login_accent" />
+                                app:tint="@color/xhs_login_accent" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -451,7 +452,7 @@
                             android:layout_marginStart="8dp"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_xhs_login_chevron"
-                            android:tint="@color/xhs_login_chev" />
+                            app:tint="@color/xhs_login_chev" />
                     </LinearLayout>
                 </LinearLayout>
 

@@ -71,7 +71,7 @@ public class Phase2Stage1UiTest {
         clipboard.setPrimaryClip(ClipData.newPlainText("share", "https://www.bilibili.com/"));
         activity.findViewById(R.id.btn_paste).performClick();
         idle();
-        assertEquals("请输入抖音或小红书分享链接", ShadowToast.getTextOfLatestToast());
+        assertEquals("请输入抖音、小红书或快手分享链接", ShadowToast.getTextOfLatestToast());
 
         ShadowToast.reset();
         TextView input = activity.findViewById(R.id.input_text);
@@ -79,14 +79,14 @@ public class Phase2Stage1UiTest {
                 + "https://www.xiaohongshu.com/explore/b");
         activity.findViewById(R.id.btn_parse).performClick();
         idle();
-        assertEquals("请检查输入内容，仅支持抖音或小红书分享链接",
+        assertEquals("请检查输入内容，仅支持抖音、小红书或快手分享链接",
                 ShadowToast.getTextOfLatestToast());
 
         ShadowToast.reset();
         input.setText("");
         activity.findViewById(R.id.btn_parse).performClick();
         idle();
-        assertEquals("请先粘贴抖音或小红书分享链接", ShadowToast.getTextOfLatestToast());
+        assertEquals("请先粘贴抖音、小红书或快手分享链接", ShadowToast.getTextOfLatestToast());
     }
 
     private static void idle() {

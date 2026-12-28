@@ -40,7 +40,8 @@ public final class AccountStatusRepository {
     }
 
     public AccountSnapshot snapshot(PlatformType platform) {
-        String platformName = platform == PlatformType.XHS ? "小红书" : "抖音";
+        String platformName = platform == PlatformType.XHS ? "小红书"
+                : platform == PlatformType.KUAISHOU ? "快手" : "抖音";
         CookieSnapshot cookie = cookieRepository.snapshot(platform);
         String nickname = "";
         String avatar = "";
@@ -48,7 +49,8 @@ public final class AccountStatusRepository {
             nickname = Prefs.getNickname(context);
             avatar = Prefs.getAvatar(context);
         }
-        String fallbackName = platform == PlatformType.XHS ? "小红书账号" : "抖音账号";
+        String fallbackName = platform == PlatformType.XHS ? "小红书账号"
+                : platform == PlatformType.KUAISHOU ? "快手账号" : "抖音账号";
         String accountName;
         String statusTitle;
         String detail;
@@ -64,14 +66,27 @@ public final class AccountStatusRepository {
                 detail = "已保存登录凭据，尚未检测有效性";
                 break;
             case VALID:
-                accountName = nickname.isEmpty() ? "已登录" + platformName : nickname;
-                statusTitle = "已登录";
-                detail = "Cookie 验证有效，可正常解析";
+                if (platform == PlatformType.KUAISHOU) {
+                    // 快手为本地凭据校验，不宣称服务端登录态有效。
+                    accountName = fallbackName;
+                    statusTitle = "本地校验通过";
+                    detail = "已包含快手主站登录凭据（未联网核验登录态）";
+                } else {
+                    accountName = nickname.isEmpty() ? "已登录" + platformName : nickname;
+                    statusTitle = "已登录";
+                    detail = "Cookie 验证有效，可正常解析";
+                }
                 break;
             case INVALID:
-                accountName = "登录已失效";
-                statusTitle = "登录失效";
-                detail = "Cookie 已失效，请重新登录或更新 Cookie";
+                if (platform == PlatformType.KUAISHOU) {
+                    accountName = "校验未通过";
+                    statusTitle = "校验未通过";
+                    detail = "Cookie 缺少快手主站登录凭据或格式异常，请重新复制导入";
+                } else {
+                    accountName = "登录已失效";
+                    statusTitle = "登录失效";
+                    detail = "Cookie 已失效，请重新登录或更新 Cookie";
+                }
                 break;
             case NETWORK_UNAVAILABLE:
                 accountName = nickname.isEmpty() ? fallbackName : nickname;

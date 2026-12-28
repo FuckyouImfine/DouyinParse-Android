@@ -5,6 +5,7 @@ import com.douyinparse.app.core.Quality;
 import com.douyinparse.app.core.model.UnifiedMediaItem;
 import com.douyinparse.app.core.model.UnifiedParseResult;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.kuaishou.model.KuaishouWorkData;
 import com.douyinparse.app.util.DownloadCenter;
 import com.douyinparse.app.util.Fmt;
 import com.douyinparse.app.xhs.model.XhsWorkData;
@@ -45,6 +46,9 @@ public final class DownloadTaskFactory {
                     selectionMode, selectedIndexes, cacheKey);
         } else if (result.xhsData != null) {
             appendXhsSelected(tasks, result.xhsData, selectionMode, selectedIndexes, cacheKey);
+        } else if (result.kuaishouData != null) {
+            appendKuaishouSelected(tasks, result.kuaishouData, selectionMode, selectedIndexes,
+                    cacheKey);
         }
         return tasks;
     }
@@ -62,6 +66,8 @@ public final class DownloadTaskFactory {
             appendDouyinPreview(tasks, result.douyinAweme, url, index, cacheKey);
         } else if (result.xhsData != null) {
             appendXhsPreview(tasks, result.xhsData, url, cacheKey);
+        } else if (result.kuaishouData != null) {
+            appendKuaishouPreview(tasks, result.kuaishouData, url, cacheKey);
         }
         return tasks;
     }
@@ -235,6 +241,86 @@ public final class DownloadTaskFactory {
                 break;
             }
         }
+    }
+
+    /** 快手：图片（单图/图集）与视频复用统一任务模型、统一下载目录与命名策略。 */
+    private static void appendKuaishouSelected(List<DownloadCenter.Task> tasks,
+                                               KuaishouWorkData data,
+                                               boolean selectionMode,
+                                               Set<Integer> selectedIndexes,
+                                               String cacheKey) {
+        if (data == null) {
+            return;
+        }
+        String folder = DownloadNamingPolicy.folderFor(PlatformType.KUAISHOU);
+        String title = data.caption == null || data.caption.trim().isEmpty()
+                ? (data.title == null ? "" : data.title.trim()) : data.caption.trim();
+        String cover = data.coverUrl == null ? "" : data.coverUrl;
+        List<UnifiedMediaItem> imageItems = uniqueMedia(data, "image");
+        if (!imageItems.isEmpty()) {
+            List<Integer> indexes = new ArrayList<>();
+            if (selectionMode) {
+                if (selectedIndexes != null) {
+                    indexes.addAll(selectedIndexes);
+                }
+            } else {
+                for (int i = 0; i < imageItems.size(); i++) {
+                    indexes.add(i);
+                }
+            }
+            for (int index : indexes) {
+                if (index < 0 || index >= imageItems.size()) {
+                    continue;
+                }
+                String mediaUrl = imageItems.get(index).url;
+                String imageExt = DownloadNamingPolicy.resolveExtension(mediaUrl, ".jpg");
+                tasks.add(new DownloadCenter.Task(mediaUrl,
+                        DownloadNamingPolicy.generateCandidate(imageExt),
+                        cover, title, DownloadCenter.Kind.IMAGE, PlatformType.KUAISHOU,
+                        imageExt, folder, cacheKey));
+            }
+            return;
+        }
+        List<UnifiedMediaItem> videoItems = uniqueMedia(data, "video");
+        if (videoItems.isEmpty()) {
+            return;
+        }
+        String videoUrl = videoItems.get(0).url;
+        String videoExt = DownloadNamingPolicy.resolveExtension(videoUrl, ".mp4");
+        tasks.add(new DownloadCenter.Task(videoUrl,
+                DownloadNamingPolicy.generateCandidate(videoExt),
+                cover, title, DownloadCenter.Kind.VIDEO, PlatformType.KUAISHOU,
+                videoExt, folder, cacheKey));
+    }
+
+    private static void appendKuaishouPreview(List<DownloadCenter.Task> tasks,
+                                              KuaishouWorkData data, String url,
+                                              String cacheKey) {
+        if (data == null) {
+            return;
+        }
+        String folder = DownloadNamingPolicy.folderFor(PlatformType.KUAISHOU);
+        String title = data.caption == null ? "" : data.caption.trim();
+        String cover = data.coverUrl == null ? "" : data.coverUrl;
+        String imageExt = DownloadNamingPolicy.resolveExtension(url, ".jpg");
+        tasks.add(new DownloadCenter.Task(url,
+                DownloadNamingPolicy.generateCandidate(imageExt), cover, title,
+                DownloadCenter.Kind.IMAGE, PlatformType.KUAISHOU, imageExt, folder, cacheKey));
+    }
+
+    private static List<UnifiedMediaItem> uniqueMedia(KuaishouWorkData data, String mediaType) {
+        List<UnifiedMediaItem> items = new ArrayList<>();
+        if (data == null || data.mediaResources == null) {
+            return items;
+        }
+        for (UnifiedMediaItem item : data.mediaResources) {
+            if (item != null && mediaType.equals(item.mediaType)
+                    && item.url != null && !item.url.trim().isEmpty()
+                    && !containsUrl(items, item.url)) {
+                items.add(item);
+            }
+        }
+        return items;
     }
 
     private static List<UnifiedMediaItem> uniqueImages(XhsWorkData data) {

@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -206,19 +207,20 @@ public class Phase2AccountTest {
     @Test
     public void cookieInputAcceptsBarePrimaryValueAndSetCookieAttributes() {
         // 真机问题：用户只复制了 sessionid 值（缺少 sessionid= 字段名），后面跟着 bdtg_rcpt。
-        String bare = "iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3%3D; "
-                + "bdtg_rcpt=ixtltf.mxoJu4br4ir7.mxoJu4br.cs.-";
+        // 使用明确合成的测试值，禁止在测试源码中保留真实 Cookie/凭证。
+        String bare = "test-session-fixture-00000000000000000001%3D; "
+                + "bdtg_rcpt=test-receipt-fixture-000000000000000001";
         CookieInputValidation bareValidation = repository.validateInput(PlatformType.DOUYIN, bare);
         assertTrue("裸 sessionid 值应自动补全字段名: " + bareValidation.errorMessage,
                 bareValidation.valid);
         assertEquals(2, bareValidation.pairCount);
         assertTrue(bareValidation.maskedPreview.startsWith("sessionid="));
-        assertFalse(bareValidation.maskedPreview.contains("iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3"));
+        assertFalse(bareValidation.maskedPreview.contains("test-session-fixture-00000000000000000001"));
 
         assertTrue(repository.saveCookie(PlatformType.DOUYIN, bare).success);
         String saved = repository.getCookieForValidation(PlatformType.DOUYIN);
-        assertTrue(saved.startsWith("sessionid=iJnalo5ZnQvemxqUTBuSjV3b1Z3S0x3%3D"));
-        assertTrue(saved.endsWith("; bdtg_rcpt=ixtltf.mxoJu4br4ir7.mxoJu4br.cs.-"));
+        assertTrue(saved.startsWith("sessionid=test-session-fixture-00000000000000000001%3D"));
+        assertTrue(saved.endsWith("; bdtg_rcpt=test-receipt-fixture-000000000000000001"));
         assertEquals(CookieStatus.UNVERIFIED, repository.snapshot(PlatformType.DOUYIN).status);
 
         // Set-Cookie 属性（Path/Domain/Expires/Max-Age/HttpOnly/Secure/SameSite）不应被当成 Cookie 保存。
@@ -361,9 +363,17 @@ public class Phase2AccountTest {
         assertTrue(repository.saveCookie(PlatformType.DOUYIN,
                 "sessionid=third-cookie-1234567890").success);
         release2.countDown();
-        awaitResult(stale);
-        assertNotNull(stale.get());
-        assertFalse("指纹已变化，旧结果不能写回", stale.get().applied);
+        // 新语义：旧任务因 generation 已失效，既不写回也不再回调。
+        for (int i = 0; i < 100 && service.isRunning(PlatformType.DOUYIN); i++) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            Thread.sleep(20);
+        }
+        for (int i = 0; i < 5; i++) {
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            Thread.sleep(20);
+        }
+        assertNull("Cookie 被替换后旧任务不得再回调", stale.get());
+        assertFalse("旧任务结束后 running 应释放", service.isRunning(PlatformType.DOUYIN));
         assertEquals(CookieStatus.UNVERIFIED, repository.snapshot(PlatformType.DOUYIN).status);
         assertEquals("", Prefs.getNickname(context));
     }

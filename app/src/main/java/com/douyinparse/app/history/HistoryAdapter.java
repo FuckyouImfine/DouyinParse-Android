@@ -175,19 +175,27 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             rowBinding.historyTitle.setText(title);
 
             boolean xhs = PlatformType.XHS.id.equals(record.platform);
-            String typeText = record.isAlbum()
+            boolean kuaishou = PlatformType.KUAISHOU.id.equals(record.platform);
+            // 快手单图与图集共用 image 类型，按图片数量区分「图片」与「图集」。
+            boolean singleImage = kuaishou && "image".equals(record.type) && record.imageCount <= 1;
+            String typeText = singleImage
+                    ? context.getString(R.string.type_image)
+                    : (record.isAlbum()
                     ? context.getString(R.string.type_album)
-                    : context.getString(R.string.type_video);
+                    : context.getString(R.string.type_video));
             rowBinding.historyType.setText(typeText);
-            rowBinding.historyType.setContentDescription(
-                    (xhs ? context.getString(R.string.platform_xhs) : context.getString(R.string.platform_douyin))
-                            + " · " + typeText);
+            String platformName = xhs ? context.getString(R.string.platform_xhs)
+                    : (kuaishou ? context.getString(R.string.platform_kuaishou)
+                    : context.getString(R.string.platform_douyin));
+            rowBinding.historyType.setContentDescription(platformName + " · " + typeText);
 
             String metaType;
-            if (record.isAlbum()) {
+            if (singleImage) {
+                metaType = context.getString(R.string.type_image);
+            } else if (record.isAlbum()) {
                 metaType = context.getString(R.string.history_type_album,
                         Math.max(record.imageCount, 0));
-            } else if (xhs && (record.quality == null || record.quality.isEmpty())) {
+            } else if ((xhs || kuaishou) && (record.quality == null || record.quality.isEmpty())) {
                 metaType = context.getString(R.string.type_video);
             } else {
                 metaType = record.quality == null || record.quality.isEmpty()
@@ -197,7 +205,7 @@ public class HistoryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
                     ? dateFormat.format(new Date(record.time))
                     : timeFormat.format(new Date(record.time));
             String author = record.author == null || record.author.isEmpty()
-                    ? (xhs ? "小红书用户" : "抖音用户") : record.author;
+                    ? (xhs ? "小红书用户" : (kuaishou ? "快手用户" : "抖音用户")) : record.author;
             rowBinding.historyMeta.setText(author + " · " + metaType + " · " + time);
 
             rowBinding.historyThumb.setImageResource(R.drawable.bg_cover_placeholder);

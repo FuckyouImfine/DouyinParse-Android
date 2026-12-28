@@ -16,6 +16,7 @@ import com.douyinparse.app.R;
 import com.douyinparse.app.account.AccountServices;
 import com.douyinparse.app.account.AccountSnapshot;
 import com.douyinparse.app.account.AccountStatusRepository;
+import com.douyinparse.app.account.CookieStatus;
 import com.douyinparse.app.account.CookieValidationService;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.platform.PlatformType;
@@ -62,6 +63,8 @@ public class SettingsFragment extends Fragment {
                 openCookieCenter(PlatformType.DOUYIN));
         b.settingsRowCookieXhs.setOnClickListener(v ->
                 openCookieCenter(PlatformType.XHS));
+        b.settingsRowCookieKuaishou.setOnClickListener(v ->
+                openCookieCenter(PlatformType.KUAISHOU));
         b.settingsRowCookieCenter.setOnClickListener(v ->
                 startActivity(new Intent(requireContext(), CookieCenterActivity.class)));
         b.rowCookieTutorial.setOnClickListener(v ->
@@ -131,6 +134,7 @@ public class SettingsFragment extends Fragment {
                 .accountStatusRepository();
         AccountSnapshot douyin = repository.snapshot(PlatformType.DOUYIN);
         AccountSnapshot xhs = repository.snapshot(PlatformType.XHS);
+        AccountSnapshot kuaishou = repository.snapshot(PlatformType.KUAISHOU);
 
         b.cookieStatus.setStatus(douyin.cookieStatus);
         b.cookiePreview.setText(douyin.hasCookie && !douyin.cookiePreview.isEmpty()
@@ -138,5 +142,14 @@ public class SettingsFragment extends Fragment {
         b.xhsCookieStatus.setStatus(xhs.cookieStatus);
         b.xhsCookiePreview.setText(xhs.hasCookie && !xhs.cookiePreview.isEmpty()
                 ? xhs.cookiePreview : getString(R.string.cookie_preview_empty));
+        String ksStatusOverride = "";
+        if (kuaishou.cookieStatus == CookieStatus.VALID) {
+            ksStatusOverride = getString(R.string.kuaishou_cookie_status_local_valid);
+        } else if (kuaishou.cookieStatus == CookieStatus.INVALID) {
+            ksStatusOverride = getString(R.string.kuaishou_cookie_status_invalid);
+        }
+        b.kuaishouCookieStatus.setStatus(kuaishou.cookieStatus, ksStatusOverride);
+        b.kuaishouCookiePreview.setText(kuaishou.hasCookie && !kuaishou.cookiePreview.isEmpty()
+                ? kuaishou.cookiePreview : getString(R.string.cookie_preview_empty));
     }
 }

@@ -67,6 +67,9 @@ public final class CookieMetadataStore {
         if (platform == PlatformType.XHS) {
             return context.getSharedPreferences("xhs_cookie_meta", Context.MODE_PRIVATE);
         }
+        if (platform == PlatformType.KUAISHOU) {
+            return context.getSharedPreferences("kuaishou_cookie_meta", Context.MODE_PRIVATE);
+        }
         return null;
     }
 

@@ -48,11 +48,12 @@ public class UnifiedUserAgentTest {
         Request hopRequest = (Request) hopBuild.invoke(null, "https://v.douyin.com/abc/");
         assertEquals("短链逐跳请求头", EXPECTED, hopRequest.header("User-Agent"));
 
-        Method douyinHeaders = DouyinApi.class.getDeclaredMethod("buildHeaders", String.class);
+        Method douyinHeaders = DouyinApi.class.getDeclaredMethod(
+                "buildHeaders", String.class, String.class);
         douyinHeaders.setAccessible(true);
         @SuppressWarnings("unchecked")
         Map<String, String> headers = (Map<String, String>) douyinHeaders.invoke(
-                new DouyinApi(), "https://www.douyin.com/");
+                new DouyinApi(), "https://www.douyin.com/", "web_session=abc");
         assertEquals("抖音 API 请求头", EXPECTED, headers.get("User-Agent"));
     }
 }

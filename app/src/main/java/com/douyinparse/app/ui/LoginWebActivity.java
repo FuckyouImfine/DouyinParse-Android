@@ -25,6 +25,7 @@ import android.view.WindowManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -43,6 +44,7 @@ import com.douyinparse.app.account.PlatformCookieRepository;
 import com.douyinparse.app.account.WebLoginCookieBridge;
 import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.core.security.LoginWebSecurityPolicy;
 import com.douyinparse.app.databinding.ActivityLoginBinding;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
@@ -193,17 +195,12 @@ public class LoginWebActivity extends AppCompatActivity {
         bridge.prepareWebViewCookies(binding.loginWeb);
 
         WebSettings settings = binding.loginWeb.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        LoginWebSecurityPolicy.applySecureSettings(settings, true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(true);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         applyUserAgent();
 
@@ -211,6 +208,20 @@ public class LoginWebActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view,
+                                                             WebResourceRequest request) {
+                if (request != null && request.isForMainFrame()
+                        && !LoginWebSecurityPolicy.isAllowedMainFrameUrl(
+                        PlatformType.DOUYIN, request.getUrl() == null ? ""
+                                : request.getUrl().toString())) {
+                    Log.w("LoginWeb", "Blocked main-frame request: "
+                            + LoginWebSecurityPolicy.sanitizeUriForLog(request.getUrl()));
+                    return LoginWebSecurityPolicy.blockedMainFrameResponse();
+                }
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
@@ -237,13 +248,39 @@ public class LoginWebActivity extends AppCompatActivity {
 
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                // 登录弹窗（window.open）在同一个 WebView 里打开，避免点按钮没反应
+                // 弹窗必须由用户手势触发，且使用与主 WebView 相同的安全设置与导航策略。
+                if (!isUserGesture || resultMsg == null
+                        || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                    return false;
+                }
                 WebView popup = new WebView(LoginWebActivity.this);
+                LoginWebSecurityPolicy.applySecureSettings(popup.getSettings(), false);
+                popup.getSettings().setUserAgentString(Prefs.isDesktopUa(LoginWebActivity.this)
+                        ? UA_DESKTOP : UA_MOBILE);
                 popup.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                        loadInMain(request.getUrl().toString());
+                        routePopupUri(v, request.getUrl());
                         return true;
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                        // 某些 WebView 对 window.open 的初始 URL 不会回调 shouldOverrideUrlLoading，
+                        // 这里再次强制走同一策略，避免弹窗把任意域名加载到已带登录态的进程内。
+                        routePopupUri(v, Uri.parse(url == null ? "" : url));
+                    }
+
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView v,
+                                                                     WebResourceRequest request) {
+                        if (request != null && request.isForMainFrame()
+                                && !LoginWebSecurityPolicy.isAllowedMainFrameUrl(
+                                PlatformType.DOUYIN, request.getUrl() == null ? ""
+                                        : request.getUrl().toString())) {
+                            return LoginWebSecurityPolicy.blockedMainFrameResponse();
+                        }
+                        return super.shouldInterceptRequest(v, request);
                     }
                 });
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
@@ -304,35 +341,89 @@ public class LoginWebActivity extends AppCompatActivity {
     // ---- 导航 ----
 
     private boolean handleNavigation(Uri uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-        if ("http".equals(scheme) || "https".equals(scheme)) {
-            if (uri.getHost() != null && uri.getHost().contains("douyin.com")) {
-                return false;
-            }
-            // 第三方页面（如扫码授权）也用同一个 WebView 打开
-            binding.loginWeb.loadUrl(uri.toString());
-            return true;
+        LoginWebSecurityPolicy.Action action = LoginWebSecurityPolicy.decide(
+                PlatformType.DOUYIN, uri, Prefs.isDesktopUa(this));
+        if (action == LoginWebSecurityPolicy.Action.ALLOW_IN_WEBVIEW) {
+            return false;
         }
-        if (Prefs.isDesktopUa(this)) {
-            // 扫码模式只需要网页里的二维码，不能离开 App 去唤起抖音，否则页面流程会被打断。
-            Log.i("LoginWeb", "Blocked scheme in QR mode: " + uri);
-            return true;
-        }
-        if ("intent".equals(scheme)) {
-            try {
-                Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
-                startActivity(intent);
-            } catch (Exception ignored) {
-                toast(R.string.login_blocked_scheme);
-            }
-            return true;
-        }
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException e) {
+        // 日志只保留 scheme + host，禁止输出包含 token/query/userinfo 的完整 URI。
+        Log.i("LoginWeb", "Blocked navigation: "
+                + LoginWebSecurityPolicy.sanitizeUriForLog(uri));
+        if (action == LoginWebSecurityPolicy.Action.OPEN_EXTERNAL) {
+            openExternalBrowser(uri);
+        } else if (uri == null || uri.getScheme() == null
+                || (!"http".equalsIgnoreCase(uri.getScheme())
+                && !"https".equalsIgnoreCase(uri.getScheme()))) {
             toast(R.string.login_blocked_scheme);
         }
         return true;
+    }
+
+    @VisibleForTesting
+    LoginWebSecurityPolicy.Action decidePopupAction(Uri uri) {
+        return LoginWebSecurityPolicy.decide(PlatformType.DOUYIN, uri, Prefs.isDesktopUa(this));
+    }
+
+    @VisibleForTesting
+    boolean handleNavigationForTest(Uri uri) {
+        return handleNavigation(uri);
+    }
+
+    private void routePopupUri(WebView popup, Uri uri) {
+        if (popup != null && popupWeb != popup) {
+            return;
+        }
+        LoginWebSecurityPolicy.Action action = decidePopupAction(uri);
+        if (action == LoginWebSecurityPolicy.Action.ALLOW_IN_WEBVIEW && uri != null) {
+            String allowedUrl = uri.toString();
+            closePopup(popup);
+            if (binding != null) {
+                binding.loginWeb.post(() -> {
+                    if (binding != null && !isFinishing() && !isDestroyed()) {
+                        loadInMain(allowedUrl);
+                    }
+                });
+            }
+            return;
+        }
+        closePopup(popup);
+        if (action == LoginWebSecurityPolicy.Action.OPEN_EXTERNAL) {
+            openExternalBrowser(uri);
+        } else {
+            Log.i("LoginWeb", "Blocked popup navigation: "
+                    + LoginWebSecurityPolicy.sanitizeUriForLog(uri));
+        }
+    }
+
+    private boolean openExternalBrowser(Uri uri) {
+        if (!LoginWebSecurityPolicy.isSafeExternalHttpUri(uri)) {
+            toast(R.string.login_blocked_scheme);
+            return false;
+        }
+        try {
+            // 只把校验过的 http/https URI 交给系统浏览器，不解析 Intent URI、不携带额外 extras。
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            toast(R.string.login_blocked_scheme);
+            return false;
+        }
+    }
+
+    private void closePopup(WebView popup) {
+        WebView target = popup != null ? popup : popupWeb;
+        if (target == null) {
+            return;
+        }
+        if (binding != null) {
+            binding.webContainer.removeView(target);
+        }
+        if (target == popupWeb) {
+            popupWeb = null;
+        }
+        target.destroy();
     }
 
     private void loadInMain(String url) {
@@ -340,9 +431,7 @@ public class LoginWebActivity extends AppCompatActivity {
             return;
         }
         if (popupWeb != null) {
-            binding.webContainer.removeView(popupWeb);
-            popupWeb.destroy();
-            popupWeb = null;
+            closePopup(popupWeb);
         }
         binding.loginWeb.loadUrl(url);
     }
@@ -542,12 +631,8 @@ public class LoginWebActivity extends AppCompatActivity {
 
     @VisibleForTesting
     public void showManualDialog() {
-        String current = AccountServices.get(this).cookieRepository()
-                .getCookieForValidation(PlatformType.DOUYIN);
-        if (current == null || current.isEmpty()) {
-            current = cookieFromClipboard();
-        }
-        EditText input = buildManualCookieInput(current);
+        // 安全：不把已保存 Cookie 或剪贴板里的完整凭证明文回填到输入框，由用户显式粘贴。
+        EditText input = buildManualCookieInput(null);
         FrameLayout inputBox = new FrameLayout(this);
         inputBox.setPadding(dp(20), 0, dp(20), 0);
         inputBox.addView(input, new FrameLayout.LayoutParams(
@@ -653,7 +738,8 @@ public class LoginWebActivity extends AppCompatActivity {
     private void copyDiagnostics() {
         StringBuilder sb = new StringBuilder();
         sb.append("UA: ").append(binding.loginWeb.getSettings().getUserAgentString()).append('\n');
-        sb.append("URL: ").append(binding.loginWeb.getUrl()).append('\n');
+        sb.append("URL: ").append(LoginWebSecurityPolicy.sanitizeUrlForLog(
+                binding.loginWeb.getUrl())).append('\n');
         sb.append("Title: ").append(binding.loginWeb.getTitle()).append('\n');
         sb.append("Cookie: ").append(CookieMask.forDiagnostics(collectCookie())).append('\n');
         sb.append("Error: ").append(loadError == null ? "(无)" : loadError).append('\n');

@@ -4,6 +4,8 @@ import com.douyinparse.app.core.model.UnifiedParseResult;
 import com.douyinparse.app.core.platform.PlatformDetector;
 import com.douyinparse.app.core.platform.PlatformRouteResult;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.kuaishou.link.KuaishouLink;
+import com.douyinparse.app.kuaishou.link.KuaishouLinkResolver;
 import com.douyinparse.app.xhs.model.XhsWorkData;
 
 import java.util.List;
@@ -53,7 +55,7 @@ public final class LinkIdentityResolver {
             return ParseLinkIdentity.of(PlatformType.UNKNOWN, "", "", "", false);
         }
         String alias = normalizeAlias(route.normalizedUrl);
-        boolean shortLink = PlatformDetector.requiresRedirectVerification(route.host);
+        boolean shortLink = PlatformDetector.requiresRedirectVerification(route);
         String workId = shortLink ? "" : extractWorkId(route.platform, route.normalizedUrl);
         return ParseLinkIdentity.of(route.platform, workId, alias, route.normalizedUrl, shortLink);
     }
@@ -83,6 +85,14 @@ public final class LinkIdentityResolver {
             }
             return data.workId.trim();
         }
+        if (platform == PlatformType.KUAISHOU) {
+            if (result.kuaishouData == null || result.kuaishouData.workId == null) {
+                return "";
+            }
+            String workId = result.kuaishouData.workId.trim();
+            // 快手作品 ID 同时存在纯数字 PC 作品 ID 与 App 分享 token（字母数字混合，8~24 位）。
+            return KuaishouLinkResolver.isValidWorkId(workId) ? workId : "";
+        }
         return "";
     }
 
@@ -93,6 +103,13 @@ public final class LinkIdentityResolver {
         HttpUrl parsed = HttpUrl.parse(url.trim());
         if (parsed == null) {
             return "";
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            KuaishouLink link = KuaishouLinkResolver.parse(parsed);
+            if (link == null || link.isShortLink()) {
+                return "";
+            }
+            return link.workId;
         }
         String host = parsed.host().toLowerCase(Locale.ROOT);
         if (PlatformDetector.requiresRedirectVerification(host)) {

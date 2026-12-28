@@ -6,6 +6,7 @@ import java.util.Locale;
 public enum PlatformType {
     DOUYIN("douyin"),
     XHS("xhs"),
+    KUAISHOU("kuaishou"),
     UNKNOWN("unknown");
 
     public final String id;

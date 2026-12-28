@@ -22,7 +22,7 @@ import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.databinding.ActivityLoginCenterBinding;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
-/** 登录页面：抖音与小红书账号状态、登录入口、重新登录与独立退出。 */
+/** 登录页面：抖音、小红书与快手账号状态、登录入口、重新登录与独立退出。 */
 public class LoginCenterActivity extends AppCompatActivity implements PlatformAccountCardView.Listener {
 
     private ActivityLoginCenterBinding binding;
@@ -80,6 +80,9 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
             douyinLoginLauncher.launch(new Intent(this, LoginWebActivity.class));
         } else if (platform == PlatformType.XHS) {
             xhsLoginLauncher.launch(new Intent(this, XhsLoginWebActivity.class));
+        } else if (platform == PlatformType.KUAISHOU) {
+            // 快手暂不提供网页登录，入口直接进入共享 Cookie 管理页手动导入。
+            onManageCookie(platform);
         }
     }
 
@@ -99,10 +102,14 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
             return;
         }
         boolean xhs = platform == PlatformType.XHS;
+        boolean kuaishou = platform == PlatformType.KUAISHOU;
         new MaterialAlertDialogBuilder(this)
-                .setTitle(xhs ? R.string.login_logout_xhs_title : R.string.login_logout_douyin_title)
-                .setMessage(xhs ? R.string.login_logout_xhs_message
-                        : R.string.login_logout_douyin_message)
+                .setTitle(kuaishou ? R.string.login_logout_kuaishou_title
+                        : (xhs ? R.string.login_logout_xhs_title
+                        : R.string.login_logout_douyin_title))
+                .setMessage(kuaishou ? R.string.login_logout_kuaishou_message
+                        : (xhs ? R.string.login_logout_xhs_message
+                        : R.string.login_logout_douyin_message))
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.login_logout_confirm,
                         (dialog, which) -> performLogout(platform))
@@ -115,8 +122,7 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
         }
         busyPlatform = platform;
         busyMessage = getString(R.string.login_logout_cleaning,
-                platform == PlatformType.XHS ? getString(R.string.platform_xhs)
-                        : getString(R.string.platform_douyin));
+                getString(platformNameRes(platform)));
         binding.loginCenterBanner.setVisibility(View.GONE);
         renderBusy();
         AccountServices.get(this).accountStatusRepository().logout(platform, result -> {
@@ -129,9 +135,10 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
                 renderBusy();
                 refreshCards();
                 if (result.cleanupComplete) {
-                    toast(platform == PlatformType.XHS
-                            ? R.string.login_logout_done_xhs
-                            : R.string.login_logout_done_douyin);
+                    toast(platform == PlatformType.XHS ? R.string.login_logout_done_xhs
+                            : (platform == PlatformType.KUAISHOU
+                            ? R.string.login_logout_done_kuaishou
+                            : R.string.login_logout_done_douyin));
                 } else {
                     binding.loginCenterBanner.setText(getString(
                             R.string.login_logout_cleanup_incomplete,
@@ -167,10 +174,22 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
         AccountStatusRepository repository = AccountServices.get(this).accountStatusRepository();
         AccountSnapshot douyin = repository.snapshot(PlatformType.DOUYIN);
         AccountSnapshot xhs = repository.snapshot(PlatformType.XHS);
+        AccountSnapshot kuaishou = repository.snapshot(PlatformType.KUAISHOU);
         binding.loginCenterCardDouyin.bind(douyin, this);
         binding.loginCenterCardXhs.bind(xhs, this);
+        binding.loginCenterCardKuaishou.bind(kuaishou, this);
         binding.loginCenterLoadingRow.setVisibility(View.GONE);
         renderBusy();
+    }
+
+    private static int platformNameRes(PlatformType platform) {
+        if (platform == PlatformType.XHS) {
+            return R.string.platform_xhs;
+        }
+        if (platform == PlatformType.KUAISHOU) {
+            return R.string.platform_kuaishou;
+        }
+        return R.string.platform_douyin;
     }
 
     private void renderBusy() {
@@ -180,6 +199,7 @@ public class LoginCenterActivity extends AppCompatActivity implements PlatformAc
         binding.loginCenterLoadingRow.setVisibility(busyPlatform == null ? View.GONE : View.VISIBLE);
         applyBusy(binding.loginCenterCardDouyin, PlatformType.DOUYIN);
         applyBusy(binding.loginCenterCardXhs, PlatformType.XHS);
+        applyBusy(binding.loginCenterCardKuaishou, PlatformType.KUAISHOU);
     }
 
     private void applyBusy(PlatformAccountCardView card, PlatformType platform) {

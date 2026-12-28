@@ -5,9 +5,9 @@ import android.os.Looper;
 
 import androidx.annotation.VisibleForTesting;
 
-import com.douyinparse.app.App;
 import com.douyinparse.app.core.DouyinApi;
 import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.kuaishou.security.KuaishouCookieInspector;
 import com.douyinparse.app.xhs.network.XhsNetworkClient;
 import com.douyinparse.app.xhs.network.XhsPage;
 import com.douyinparse.app.xhs.parser.XhsException;
@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Cookie 有效性检测服务：
@@ -43,6 +42,13 @@ public final class CookieValidationService {
 
         public static ProbeResult valid(String nickname, String avatarUrl) {
             return new ProbeResult(CookieStatus.VALID, "验证有效", nickname, avatarUrl);
+        }
+
+        /** 本地校验通过：保留检测结论，同时用原因说明未联网核验登录态。 */
+        public static ProbeResult validWithReason(String reason, String nickname, String avatarUrl) {
+            return new ProbeResult(CookieStatus.VALID,
+                    reason == null || reason.isEmpty() ? "验证有效" : reason,
+                    nickname, avatarUrl);
         }
 
         public static ProbeResult invalid(String reason) {
@@ -95,10 +101,15 @@ public final class CookieValidationService {
         void onResult(CallbackResult result);
     }
 
+    private static final class PlatformState {
+        int generation;
+        int runningToken;
+    }
+
     private final PlatformCookieRepository repository;
     private final Map<PlatformType, Probe> probes = new ConcurrentHashMap<>();
-    private final Map<PlatformType, Boolean> running = new ConcurrentHashMap<>();
-    private final Map<PlatformType, AtomicInteger> generations = new ConcurrentHashMap<>();
+    private final Map<PlatformType, PlatformState> states = new ConcurrentHashMap<>();
+    private final Object stateLock = new Object();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -106,78 +117,142 @@ public final class CookieValidationService {
         this.repository = repository;
         probes.put(PlatformType.DOUYIN, new DouyinProbe());
         probes.put(PlatformType.XHS, new XhsProbe(new XhsNetworkClient()));
+        probes.put(PlatformType.KUAISHOU, new KuaishouProbe());
+        // 新 Cookie 保存/清除时同步递增 generation 并失效运行令牌，防止旧任务写回/回调。
+        repository.setCookieMutationListener(this::invalidate);
+    }
+
+    private PlatformState stateFor(PlatformType platform) {
+        PlatformState state = states.get(platform);
+        if (state == null) {
+            state = new PlatformState();
+            states.put(platform, state);
+        }
+        return state;
     }
 
     public boolean isRunning(PlatformType platform) {
-        return Boolean.TRUE.equals(running.get(platform));
+        if (platform == null) {
+            return false;
+        }
+        synchronized (stateLock) {
+            PlatformState state = states.get(platform);
+            return state != null && state.runningToken != 0;
+        }
     }
 
     public StartResult validate(PlatformType platform, Callback callback) {
-        if (platform != PlatformType.DOUYIN && platform != PlatformType.XHS) {
-            return StartResult.UNSUPPORTED;
-        }
-        Probe probe = probes.get(platform);
+        Probe probe = platform == null ? null : probes.get(platform);
         if (probe == null) {
             return StartResult.UNSUPPORTED;
         }
-        String cookie = repository.getCookieForValidation(platform);
+        // 原子读取 Cookie 原文 + revision，保证后续 freshness 校验可发现并发保存/清除。
+        PlatformCookieRepository.CookieState cookieState = repository.readCookieState(platform);
+        String cookie = cookieState.cookie;
         if (cookie.isEmpty()) {
             return StartResult.NOT_CONFIGURED;
         }
-        if (running.putIfAbsent(platform, Boolean.TRUE) != null) {
-            return StartResult.BUSY;
-        }
         final String hash = PlatformCookieRepository.fingerprint(cookie);
-        final int token = generations.computeIfAbsent(platform, k -> new AtomicInteger()).incrementAndGet();
-        executor.execute(() -> {
-            ProbeResult probeResult;
-            try {
-                probeResult = probe.probe(platform, cookie);
-                if (probeResult == null) {
-                    probeResult = ProbeResult.unknownFailure("验证失败，原因未知");
-                }
-            } catch (IOException e) {
-                probeResult = ProbeResult.networkUnavailable("网络连接异常: "
-                        + e.getClass().getSimpleName());
-            } catch (Exception e) {
-                probeResult = ProbeResult.unknownFailure("验证失败，原因未知: "
-                        + e.getClass().getSimpleName());
+        final long revision = cookieState.revision;
+        final int token;
+        synchronized (stateLock) {
+            PlatformState state = stateFor(platform);
+            if (state.runningToken != 0) {
+                return StartResult.BUSY;
             }
-            final long validatedAt = System.currentTimeMillis();
-            boolean applied = repository.recordValidationResult(platform, hash,
-                    probeResult.status, validatedAt, probeResult.reason,
-                    probeResult.nickname, probeResult.avatarUrl);
-            final CookieSnapshot snapshot = repository.snapshot(platform);
-            final CallbackResult result = new CallbackResult(platform, probeResult.status,
-                    probeResult.reason, validatedAt, applied, snapshot);
-            main.post(() -> {
-                if (isCurrent(platform, token)) {
-                    running.remove(platform);
-                    if (callback != null) {
-                        try {
-                            callback.onResult(result);
-                        } catch (RuntimeException ignored) {
-                            // 回调异常不影响检测状态与后续请求。
-                        }
-                    }
-                }
-            });
-        });
+            token = ++state.generation;
+            state.runningToken = token;
+        }
+        executor.execute(() -> runValidation(platform, probe, cookie, hash, revision, token, callback));
         return StartResult.STARTED;
     }
 
-    /** 用户清除 Cookie 时调用：使在途检测结果失效。 */
-    public void invalidate(PlatformType platform) {
-        running.remove(platform);
-        AtomicInteger generation = generations.get(platform);
-        if (generation != null) {
-            generation.incrementAndGet();
+    private void runValidation(PlatformType platform, Probe probe, String cookie, String hash,
+                               long revision, int token, Callback callback) {
+        // 1) 探测开始前：invalidate / 新 Cookie / 清除 Cookie 已发生时直接短路，不发起探测。
+        if (!isFresh(platform, token, hash, revision)) {
+            clearRunningIfToken(platform, token);
+            return;
+        }
+        ProbeResult probeResult;
+        try {
+            probeResult = probe.probe(platform, cookie);
+            if (probeResult == null) {
+                probeResult = ProbeResult.unknownFailure("验证失败，原因未知");
+            }
+        } catch (IOException e) {
+            probeResult = ProbeResult.networkUnavailable("网络连接异常: "
+                    + e.getClass().getSimpleName());
+        } catch (Exception e) {
+            probeResult = ProbeResult.unknownFailure("验证失败，原因未知: "
+                    + e.getClass().getSimpleName());
+        }
+        // 2) 写回前再次确认 generation 与 Cookie revision/指纹均未变化；旧任务必须不写回。
+        if (!isFresh(platform, token, hash, revision)) {
+            clearRunningIfToken(platform, token);
+            return;
+        }
+        final long validatedAt = System.currentTimeMillis();
+        boolean applied = repository.recordValidationResult(platform, hash, revision,
+                probeResult.status, validatedAt, probeResult.reason,
+                probeResult.nickname, probeResult.avatarUrl);
+        if (!isCurrentToken(platform, token)) {
+            // 写回窗口期间的保存/清除已使旧任务失效：不得回调，也不得清理新任务 running 状态。
+            return;
+        }
+        final CookieSnapshot snapshot = repository.snapshot(platform);
+        final CallbackResult result = new CallbackResult(platform, probeResult.status,
+                probeResult.reason, validatedAt, applied, snapshot);
+        // 3) 回调前在主线程按 token/generation 再校验一次，避免旧任务清掉新任务状态或误回调。
+        main.post(() -> {
+            if (!clearRunningIfToken(platform, token)) {
+                return;
+            }
+            if (callback != null) {
+                try {
+                    callback.onResult(result);
+                } catch (RuntimeException ignored) {
+                    // 回调异常不影响检测状态与后续请求。
+                }
+            }
+        });
+    }
+
+    private boolean isFresh(PlatformType platform, int token, String hash, long revision) {
+        if (!isCurrentToken(platform, token)) {
+            return false;
+        }
+        return repository.isCookieCurrent(platform, revision, hash);
+    }
+
+    private boolean isCurrentToken(PlatformType platform, int token) {
+        synchronized (stateLock) {
+            PlatformState state = states.get(platform);
+            return state != null && state.generation == token && state.runningToken == token;
         }
     }
 
-    private boolean isCurrent(PlatformType platform, int token) {
-        AtomicInteger generation = generations.get(platform);
-        return generation != null && generation.get() == token;
+    private boolean clearRunningIfToken(PlatformType platform, int token) {
+        synchronized (stateLock) {
+            PlatformState state = states.get(platform);
+            if (state == null || state.generation != token || state.runningToken != token) {
+                return false;
+            }
+            state.runningToken = 0;
+            return true;
+        }
+    }
+
+    /** 用户清除 Cookie 或保存新 Cookie 时调用：使在途检测结果失效。 */
+    public void invalidate(PlatformType platform) {
+        if (platform == null) {
+            return;
+        }
+        synchronized (stateLock) {
+            PlatformState state = stateFor(platform);
+            state.generation++;
+            state.runningToken = 0;
+        }
     }
 
     @VisibleForTesting
@@ -189,17 +264,20 @@ public final class CookieValidationService {
         }
     }
 
-    /** 生产抖音检测：复用既有 DouyinApi.getSelfProfile，不新增第二套网络实现。 */
+    /** 生产抖音检测：使用隔离 DouyinApi 实例 + 显式 Cookie 快照，绝不修改生产全局 App.api() Cookie。 */
     static final class DouyinProbe implements Probe {
         @Override
         public ProbeResult probe(PlatformType platform, String cookie) throws Exception {
-            if (!App.instanceAvailable()) {
+            return probe(new DouyinApi(), cookie);
+        }
+
+        @VisibleForTesting
+        ProbeResult probe(DouyinApi api, String cookie) throws Exception {
+            if (api == null) {
                 return ProbeResult.unknownFailure("应用服务尚未初始化");
             }
-            DouyinApi api = App.api();
-            api.setCookie(cookie);
             try {
-                DouyinApi.SelfProfile profile = api.getSelfProfile();
+                DouyinApi.SelfProfile profile = api.getSelfProfile(cookie);
                 if (profile != null) {
                     return ProbeResult.valid(profile.nickname, profile.avatarUrl);
                 }
@@ -216,6 +294,22 @@ public final class CookieValidationService {
             } catch (RuntimeException e) {
                 return ProbeResult.unknownFailure("验证失败，原因未知: " + e.getClass().getSimpleName());
             }
+        }
+    }
+
+    /**
+     * 生产快手检测：本地校验 Cookie 是否包含快手主站登录凭据（不联网）。
+     * 快手网页接口需要页面 JS 生成的 sig4 签名，原生 HTTP 无法直接查询登录态，
+     * 因此只校验凭据字段与格式，并在原因中明确说明未联网核验。
+     */
+    static final class KuaishouProbe implements Probe {
+        @Override
+        public ProbeResult probe(PlatformType platform, String cookie) {
+            KuaishouCookieInspector.Result inspected = KuaishouCookieInspector.inspect(cookie);
+            if (inspected.valid) {
+                return ProbeResult.validWithReason(inspected.reason, "", "");
+            }
+            return ProbeResult.invalid(inspected.reason);
         }
     }
 

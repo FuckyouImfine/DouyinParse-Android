@@ -11,6 +11,7 @@ import com.douyinparse.app.core.platform.PlatformType;
 import com.douyinparse.app.core.security.NetworkAddressPolicy;
 import com.douyinparse.app.download.DownloadNamingPolicy;
 import com.douyinparse.app.download.DownloadRedirectPolicy;
+import com.douyinparse.app.kuaishou.security.KuaishouHostPolicy.MediaPurpose;
 
 import java.io.Closeable;
 import java.io.IOException;
@@ -476,7 +477,9 @@ public class DownloadCenter {
     }
 
     static Stream openStream(TaskState item, HopExecutor executor) throws IOException {
-        HttpUrl url = DownloadRedirectPolicy.validateInitial(item.sourceUrl, item.platformType);
+        MediaPurpose purpose = item.kind == Kind.VIDEO ? MediaPurpose.VIDEO : MediaPurpose.IMAGE;
+        HttpUrl url = DownloadRedirectPolicy.validateInitial(
+                item.sourceUrl, item.platformType, purpose);
         Set<String> visited = new HashSet<>();
         visited.add(url.toString());
         int redirects = 0;
@@ -491,7 +494,7 @@ public class DownloadCenter {
                     throw new IOException("REDIRECT_TOO_MANY: 重定向次数超过上限");
                 }
                 url = DownloadRedirectPolicy.resolveRedirect(url, location, item.platformType,
-                        visited);
+                        visited, purpose);
                 redirects++;
                 continue;
             }
