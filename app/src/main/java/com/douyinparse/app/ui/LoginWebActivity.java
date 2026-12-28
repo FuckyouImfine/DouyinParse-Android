@@ -22,12 +22,11 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
-import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
@@ -38,8 +37,14 @@ import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
-import com.douyinparse.app.App;
 import com.douyinparse.app.R;
+import com.douyinparse.app.account.AccountServices;
+import com.douyinparse.app.account.CookieInputValidation;
+import com.douyinparse.app.account.PlatformCookieRepository;
+import com.douyinparse.app.account.WebLoginCookieBridge;
+import com.douyinparse.app.core.UnifiedUserAgent;
+import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.core.security.LoginWebSecurityPolicy;
 import com.douyinparse.app.databinding.ActivityLoginBinding;
 import com.douyinparse.app.util.CookieMask;
 import com.douyinparse.app.util.Prefs;
@@ -47,9 +52,6 @@ import com.douyinparse.app.util.QrCodec;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import org.json.JSONTokener;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 /**
  * 应用内登录抖音并抓取 Cookie。
@@ -101,14 +103,14 @@ public class LoginWebActivity extends AppCompatActivity {
                     + "c.getContext('2d').drawImage(i,0,0);"
                     + "return c.toDataURL('image/png');}catch(e){return '';}"
                     + "})();";
-    private static final String UA_DESKTOP =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/130.0.0.0 Safari/537.36";
+    private static final String UA_DESKTOP = UnifiedUserAgent.VALUE;
+    /** 短信登录页依赖移动版布局与页面行为，保留 Android Mobile 标识，Chrome 主版本与统一 UA 保持一致。 */
     private static final String UA_MOBILE =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) "
-                    + "Chrome/130.0.0.0 Mobile Safari/537.36";
+                    + "Chrome/159.0.0.0 Mobile Safari/537.36";
 
     private ActivityLoginBinding binding;
+    private WebLoginCookieBridge bridge;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean saved;
     private String loadError;
@@ -121,7 +123,7 @@ public class LoginWebActivity extends AppCompatActivity {
         @Override
         public void run() {
             String cookie = collectCookie();
-            if (hasSession(cookie)) {
+            if (bridge.hasSession(PlatformType.DOUYIN, cookie)) {
                 saveCookie(cookie);
                 return;
             }
@@ -139,6 +141,7 @@ public class LoginWebActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         binding = ActivityLoginBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
+        bridge = AccountServices.get(this).webLoginCookieBridge();
         if (savedInstanceState == null) {
             // 1.3.3 起登录页有独立的「扫码登录」入口；老用户升级后先默认落在扫码页。
             Prefs.applyQrDefaultOnce(this);
@@ -166,7 +169,7 @@ public class LoginWebActivity extends AppCompatActivity {
             }
             return false;
         });
-        binding.loginRetry.setOnClickListener(v -> reload());
+        binding.loginRetry.setOnClickListener(v -> clearSessionThenReload());
         binding.btnLoginManual.setOnClickListener(v -> showManualDialog());
         binding.qrRefresh.setOnClickListener(v -> {
             lastQrData = null;
@@ -189,22 +192,15 @@ public class LoginWebActivity extends AppCompatActivity {
         });
         binding.uaGroup.check(Prefs.isDesktopUa(this) ? R.id.btn_ua_desktop : R.id.btn_ua_mobile);
 
-        CookieManager cookieManager = CookieManager.getInstance();
-        cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(binding.loginWeb, true);
+        bridge.prepareWebViewCookies(binding.loginWeb);
 
         WebSettings settings = binding.loginWeb.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        LoginWebSecurityPolicy.applySecureSettings(settings, true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(true);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         applyUserAgent();
 
@@ -212,6 +208,20 @@ public class LoginWebActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleNavigation(request.getUrl());
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view,
+                                                             WebResourceRequest request) {
+                if (request != null && request.isForMainFrame()
+                        && !LoginWebSecurityPolicy.isAllowedMainFrameUrl(
+                        PlatformType.DOUYIN, request.getUrl() == null ? ""
+                                : request.getUrl().toString())) {
+                    Log.w("LoginWeb", "Blocked main-frame request: "
+                            + LoginWebSecurityPolicy.sanitizeUriForLog(request.getUrl()));
+                    return LoginWebSecurityPolicy.blockedMainFrameResponse();
+                }
+                return super.shouldInterceptRequest(view, request);
             }
 
             @Override
@@ -238,13 +248,39 @@ public class LoginWebActivity extends AppCompatActivity {
 
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
-                // 登录弹窗（window.open）在同一个 WebView 里打开，避免点按钮没反应
+                // 弹窗必须由用户手势触发，且使用与主 WebView 相同的安全设置与导航策略。
+                if (!isUserGesture || resultMsg == null
+                        || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+                    return false;
+                }
                 WebView popup = new WebView(LoginWebActivity.this);
+                LoginWebSecurityPolicy.applySecureSettings(popup.getSettings(), false);
+                popup.getSettings().setUserAgentString(Prefs.isDesktopUa(LoginWebActivity.this)
+                        ? UA_DESKTOP : UA_MOBILE);
                 popup.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
-                        loadInMain(request.getUrl().toString());
+                        routePopupUri(v, request.getUrl());
                         return true;
+                    }
+
+                    @Override
+                    public void onPageStarted(WebView v, String url, Bitmap favicon) {
+                        // 某些 WebView 对 window.open 的初始 URL 不会回调 shouldOverrideUrlLoading，
+                        // 这里再次强制走同一策略，避免弹窗把任意域名加载到已带登录态的进程内。
+                        routePopupUri(v, Uri.parse(url == null ? "" : url));
+                    }
+
+                    @Override
+                    public WebResourceResponse shouldInterceptRequest(WebView v,
+                                                                     WebResourceRequest request) {
+                        if (request != null && request.isForMainFrame()
+                                && !LoginWebSecurityPolicy.isAllowedMainFrameUrl(
+                                PlatformType.DOUYIN, request.getUrl() == null ? ""
+                                        : request.getUrl().toString())) {
+                            return LoginWebSecurityPolicy.blockedMainFrameResponse();
+                        }
+                        return super.shouldInterceptRequest(v, request);
                     }
                 });
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(1, 1);
@@ -276,51 +312,118 @@ public class LoginWebActivity extends AppCompatActivity {
     private void clearSessionThenReload() {
         binding.loginProgress.setVisibility(View.VISIBLE);
         binding.loginStatus.setText(R.string.login_status_loading);
-        WebStorage.getInstance().deleteAllData();
-        CookieManager manager = CookieManager.getInstance();
-        manager.removeAllCookies(value -> runOnUiThread(() -> {
-            manager.flush();
-            if (isFinishing() || isDestroyed()) {
+        // 严格平台隔离：只清理抖音相关域名/Domain/Path 的 Cookie，等待异步回调完成或超时后，
+        // 才允许 flush/清缓存/reload；超时跳过 flush 并记录诊断，不报告完全成功。
+        bridge.clearWebViewSession(PlatformType.DOUYIN, result -> {
+            if (binding == null || isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (!result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie cleanup incomplete: status=" + result.status
+                        + " state=" + result.diagnostic);
+                loadError = "COOKIE_CLEANUP_" + result.status.name();
+                binding.loginProgress.setVisibility(View.GONE);
+                binding.loginStatus.setText(getString(R.string.login_status_cleanup_failed,
+                        result.status.name()));
+                toast(R.string.login_reset_incomplete);
                 return;
             }
             binding.loginWeb.clearCache(true);
             binding.loginWeb.clearHistory();
-            reload();
-        }));
+            handler.post(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    reload();
+                }
+            });
+        });
     }
 
     // ---- 导航 ----
 
     private boolean handleNavigation(Uri uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-        if ("http".equals(scheme) || "https".equals(scheme)) {
-            if (uri.getHost() != null && uri.getHost().contains("douyin.com")) {
-                return false;
-            }
-            // 第三方页面（如扫码授权）也用同一个 WebView 打开
-            binding.loginWeb.loadUrl(uri.toString());
-            return true;
+        LoginWebSecurityPolicy.Action action = LoginWebSecurityPolicy.decide(
+                PlatformType.DOUYIN, uri, Prefs.isDesktopUa(this));
+        if (action == LoginWebSecurityPolicy.Action.ALLOW_IN_WEBVIEW) {
+            return false;
         }
-        if (Prefs.isDesktopUa(this)) {
-            // 扫码模式只需要网页里的二维码，不能离开 App 去唤起抖音，否则页面流程会被打断。
-            Log.i("LoginWeb", "Blocked scheme in QR mode: " + uri);
-            return true;
-        }
-        if ("intent".equals(scheme)) {
-            try {
-                Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
-                startActivity(intent);
-            } catch (Exception ignored) {
-                toast(R.string.login_blocked_scheme);
-            }
-            return true;
-        }
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException e) {
+        // 日志只保留 scheme + host，禁止输出包含 token/query/userinfo 的完整 URI。
+        Log.i("LoginWeb", "Blocked navigation: "
+                + LoginWebSecurityPolicy.sanitizeUriForLog(uri));
+        if (action == LoginWebSecurityPolicy.Action.OPEN_EXTERNAL) {
+            openExternalBrowser(uri);
+        } else if (uri == null || uri.getScheme() == null
+                || (!"http".equalsIgnoreCase(uri.getScheme())
+                && !"https".equalsIgnoreCase(uri.getScheme()))) {
             toast(R.string.login_blocked_scheme);
         }
         return true;
+    }
+
+    @VisibleForTesting
+    LoginWebSecurityPolicy.Action decidePopupAction(Uri uri) {
+        return LoginWebSecurityPolicy.decide(PlatformType.DOUYIN, uri, Prefs.isDesktopUa(this));
+    }
+
+    @VisibleForTesting
+    boolean handleNavigationForTest(Uri uri) {
+        return handleNavigation(uri);
+    }
+
+    private void routePopupUri(WebView popup, Uri uri) {
+        if (popup != null && popupWeb != popup) {
+            return;
+        }
+        LoginWebSecurityPolicy.Action action = decidePopupAction(uri);
+        if (action == LoginWebSecurityPolicy.Action.ALLOW_IN_WEBVIEW && uri != null) {
+            String allowedUrl = uri.toString();
+            closePopup(popup);
+            if (binding != null) {
+                binding.loginWeb.post(() -> {
+                    if (binding != null && !isFinishing() && !isDestroyed()) {
+                        loadInMain(allowedUrl);
+                    }
+                });
+            }
+            return;
+        }
+        closePopup(popup);
+        if (action == LoginWebSecurityPolicy.Action.OPEN_EXTERNAL) {
+            openExternalBrowser(uri);
+        } else {
+            Log.i("LoginWeb", "Blocked popup navigation: "
+                    + LoginWebSecurityPolicy.sanitizeUriForLog(uri));
+        }
+    }
+
+    private boolean openExternalBrowser(Uri uri) {
+        if (!LoginWebSecurityPolicy.isSafeExternalHttpUri(uri)) {
+            toast(R.string.login_blocked_scheme);
+            return false;
+        }
+        try {
+            // 只把校验过的 http/https URI 交给系统浏览器，不解析 Intent URI、不携带额外 extras。
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            toast(R.string.login_blocked_scheme);
+            return false;
+        }
+    }
+
+    private void closePopup(WebView popup) {
+        WebView target = popup != null ? popup : popupWeb;
+        if (target == null) {
+            return;
+        }
+        if (binding != null) {
+            binding.webContainer.removeView(target);
+        }
+        if (target == popupWeb) {
+            popupWeb = null;
+        }
+        target.destroy();
     }
 
     private void loadInMain(String url) {
@@ -328,9 +431,7 @@ public class LoginWebActivity extends AppCompatActivity {
             return;
         }
         if (popupWeb != null) {
-            binding.webContainer.removeView(popupWeb);
-            popupWeb.destroy();
-            popupWeb = null;
+            closePopup(popupWeb);
         }
         binding.loginWeb.loadUrl(url);
     }
@@ -454,45 +555,12 @@ public class LoginWebActivity extends AppCompatActivity {
     // ---- Cookie ----
 
     private String collectCookie() {
-        CookieManager manager = CookieManager.getInstance();
-        Map<String, String> pairs = new LinkedHashMap<>();
-        mergeCookie(pairs, manager.getCookie(HOME_SMS));
-        mergeCookie(pairs, manager.getCookie(HOME_SSO));
-        if (pairs.isEmpty()) {
-            return null;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (String pair : pairs.values()) {
-            if (sb.length() > 0) {
-                sb.append("; ");
-            }
-            sb.append(pair);
-        }
-        return sb.toString();
-    }
-
-    private static void mergeCookie(Map<String, String> target, String cookie) {
-        if (cookie == null || cookie.isEmpty()) {
-            return;
-        }
-        for (String part : cookie.split(";")) {
-            String pair = part.trim();
-            if (pair.isEmpty()) {
-                continue;
-            }
-            int eq = pair.indexOf('=');
-            String name = eq > 0 ? pair.substring(0, eq) : pair;
-            target.put(name, pair);
-        }
-    }
-
-    private static boolean hasSession(String cookie) {
-        return cookie != null && (cookie.contains("sessionid=") || cookie.contains("sessionid_ss="));
+        return bridge == null ? null : bridge.collectCookie(PlatformType.DOUYIN);
     }
 
     private void saveFromCurrentPage() {
         String cookie = collectCookie();
-        if (!hasSession(cookie)) {
+        if (!bridge.hasSession(PlatformType.DOUYIN, cookie)) {
             toast(R.string.login_failed);
             refreshStatus();
             return;
@@ -501,26 +569,41 @@ public class LoginWebActivity extends AppCompatActivity {
     }
 
     private void saveCookie(String cookie) {
-        if (saved) {
+        if (saved || bridge == null) {
             return;
         }
         saved = true;
         handler.removeCallbacks(cookiePoll);
-        CookieManager.getInstance().flush();
-        if (!cookie.equals(Prefs.getCookie(this))) {
-            Prefs.clearProfile(this);
+        PlatformCookieRepository.SaveResult result = bridge.saveCapturedCookie(
+                PlatformType.DOUYIN, cookie);
+        if (!result.success) {
+            saved = false;
+            String error = result.errorMessage == null || result.errorMessage.isEmpty()
+                    ? getString(R.string.login_failed) : result.errorMessage;
+            loadError = "SAVE_FAILED";
+            toast(error);
+            refreshStatus();
+            handler.postDelayed(cookiePoll, 1200);
+            return;
         }
-        Prefs.setCookie(this, cookie);
-        App.api().setCookie(cookie);
         toast(R.string.login_manual_save);
         setResult(RESULT_OK);
         finish();
     }
 
     private void resetWebCookies() {
-        CookieManager manager = CookieManager.getInstance();
-        manager.removeAllCookies(value -> {
-            manager.flush();
+        // 严格平台隔离：通过业务桥只清理抖音域名/Path 的 WebView Cookie，并等待异步回调与 flush。
+        bridge.clearWebViewSession(PlatformType.DOUYIN, result -> {
+            if (binding == null || isFinishing() || isDestroyed()) {
+                return;
+            }
+            if (result == null || !result.isCompleteSuccess()) {
+                Log.w("LoginWeb", "cookie reset incomplete: status="
+                        + (result == null ? "NO_RESULT" : result.status)
+                        + " state=" + (result == null ? "" : result.diagnostic));
+                toast(R.string.login_reset_incomplete);
+                return;
+            }
             toast(R.string.login_reset_done);
             saved = false;
             reload();
@@ -534,7 +617,7 @@ public class LoginWebActivity extends AppCompatActivity {
             return;
         }
         String cookie = collectCookie();
-        boolean logged = hasSession(cookie);
+        boolean logged = bridge.hasSession(PlatformType.DOUYIN, cookie);
         if (logged) {
             binding.loginStatus.setText(R.string.login_status_ok);
         } else if (loadError != null) {
@@ -548,11 +631,8 @@ public class LoginWebActivity extends AppCompatActivity {
 
     @VisibleForTesting
     public void showManualDialog() {
-        String current = Prefs.getCookie(this);
-        if (current == null || current.isEmpty()) {
-            current = cookieFromClipboard();
-        }
-        EditText input = buildManualCookieInput(current);
+        // 安全：不把已保存 Cookie 或剪贴板里的完整凭证明文回填到输入框，由用户显式粘贴。
+        EditText input = buildManualCookieInput(null);
         FrameLayout inputBox = new FrameLayout(this);
         inputBox.setPadding(dp(20), 0, dp(20), 0);
         inputBox.addView(input, new FrameLayout.LayoutParams(
@@ -570,13 +650,15 @@ public class LoginWebActivity extends AppCompatActivity {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> {
                     String cookie = input.getText() == null ? "" : input.getText().toString().trim();
-                    if (!hasSession(cookie)) {
-                        toast(R.string.login_failed);
+                    CookieInputValidation validation = AccountServices.get(this)
+                            .cookieRepository().validateInput(PlatformType.DOUYIN, cookie);
+                    if (!validation.valid) {
+                        toast(validation.errorMessage);
                         return;
                     }
-                    saved = false;
-                    saveCookie(cookie);
+                    String normalized = PlatformCookieRepository.normalizeCookie(cookie);
                     dialog.dismiss();
+                    showManualConfirm(normalized, validation);
                 }));
         manualDialog = dialog;
         dialog.show();
@@ -586,6 +668,21 @@ public class LoginWebActivity extends AppCompatActivity {
             // 键盘弹出时压缩对话框，而不是把底部「保存」顶出屏幕。
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+    }
+
+    /** 手动输入 Cookie 后也必须先展示脱敏确认，再保存。 */
+    private void showManualConfirm(String normalizedCookie, CookieInputValidation validation) {
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.cookie_import_confirm_title,
+                        getString(R.string.platform_douyin)))
+                .setMessage(getString(R.string.cookie_import_confirm_message,
+                        validation.maskedPreview))
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.cookie_import_confirm_save, (d, which) -> {
+                    saved = false;
+                    saveCookie(normalizedCookie);
+                })
+                .show();
     }
 
     /**
@@ -641,7 +738,8 @@ public class LoginWebActivity extends AppCompatActivity {
     private void copyDiagnostics() {
         StringBuilder sb = new StringBuilder();
         sb.append("UA: ").append(binding.loginWeb.getSettings().getUserAgentString()).append('\n');
-        sb.append("URL: ").append(binding.loginWeb.getUrl()).append('\n');
+        sb.append("URL: ").append(LoginWebSecurityPolicy.sanitizeUrlForLog(
+                binding.loginWeb.getUrl())).append('\n');
         sb.append("Title: ").append(binding.loginWeb.getTitle()).append('\n');
         sb.append("Cookie: ").append(CookieMask.forDiagnostics(collectCookie())).append('\n');
         sb.append("Error: ").append(loadError == null ? "(无)" : loadError).append('\n');
@@ -661,6 +759,10 @@ public class LoginWebActivity extends AppCompatActivity {
 
     private void toast(int resId) {
         Toast.makeText(this, resId, Toast.LENGTH_SHORT).show();
+    }
+
+    private void toast(String text) {
+        Toast.makeText(this, text == null ? "" : text, Toast.LENGTH_SHORT).show();
     }
 
     @Override

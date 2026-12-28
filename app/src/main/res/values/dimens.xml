@@ -1,9 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- 既有基础尺寸（保持兼容） -->
     <dimen name="page_padding">16dp</dimen>
     <dimen name="card_gap">12dp</dimen>
     <dimen name="corner_large">20dp</dimen>
     <dimen name="corner_medium">13dp</dimen>
     <dimen name="cover_height">210dp</dimen>
     <dimen name="floating_nav_space">104dp</dimen>
+
+    <!-- 设计系统 v1.0 · 4dp 间距节奏 -->
+    <dimen name="space_2">2dp</dimen>
+    <dimen name="space_4">4dp</dimen>
+    <dimen name="space_6">6dp</dimen>
+    <dimen name="space_8">8dp</dimen>
+    <dimen name="space_10">10dp</dimen>
+    <dimen name="space_12">12dp</dimen>
+    <dimen name="space_14">14dp</dimen>
+    <dimen name="space_16">16dp</dimen>
+    <dimen name="space_20">20dp</dimen>
+    <dimen name="space_24">24dp</dimen>
+    <dimen name="space_28">28dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_padding_compact">14dp</dimen>
+
+    <!-- 圆角 -->
+    <dimen name="corner_card">20dp</dimen>
+    <dimen name="corner_panel">16dp</dimen>
+    <dimen name="corner_input">14dp</dimen>
+    <dimen name="corner_button">16dp</dimen>
+    <dimen name="corner_button_small">14dp</dimen>
+    <dimen name="corner_chip">11dp</dimen>
+    <dimen name="corner_note">14dp</dimen>
+    <dimen name="corner_dialog">24dp</dimen>
+    <dimen name="corner_sheet">28dp</dimen>
+    <dimen name="corner_nav">22dp</dimen>
+    <dimen name="corner_nav_item">16dp</dimen>
+    <dimen name="corner_pill">999dp</dimen>
+
+    <!-- 控件与触控目标 -->
+    <dimen name="stroke_width">1dp</dimen>
+    <dimen name="control_height_primary">52dp</dimen>
+    <dimen name="control_height_secondary">46dp</dimen>
+    <dimen name="control_height_small">42dp</dimen>
+    <dimen name="input_height">52dp</dimen>
+    <dimen name="input_multiline_height">112dp</dimen>
+    <dimen name="search_height">46dp</dimen>
+    <dimen name="segmented_height">44dp</dimen>
+    <dimen name="chip_height">36dp</dimen>
+    <dimen name="top_bar_height">56dp</dimen>
+    <dimen name="touch_target_min">48dp</dimen>
+    <dimen name="icon_button_size">48dp</dimen>
+    <dimen name="icon_container_small">38dp</dimen>
+    <dimen name="icon_container_error">40dp</dimen>
+    <dimen name="icon_container_loading">42dp</dimen>
+    <dimen name="icon_container_empty">76dp</dimen>
+    <dimen name="icon_size_small">16dp</dimen>
+    <dimen name="icon_size">20dp</dimen>
+    <dimen name="icon_size_medium">24dp</dimen>
+    <dimen name="sheet_handle_width">36dp</dimen>
+    <dimen name="sheet_handle_height">4dp</dimen>
+    <dimen name="dialog_max_width">348dp</dimen>
+
+    <!-- 悬浮底部导航 -->
+    <dimen name="bottom_nav_height">62dp</dimen>
+    <dimen name="bottom_nav_margin_horizontal">16dp</dimen>
+    <dimen name="bottom_nav_margin_bottom">25dp</dimen>
+    <dimen name="bottom_nav_padding">6dp</dimen>
 </resources>

@@ -6,12 +6,22 @@ import android.graphics.SurfaceTexture;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.util.AttributeSet;
+import android.util.Log;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.annotation.VisibleForTesting;
+
+import com.douyinparse.app.BuildConfig;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 图集预览中的实况播放控件：静音循环播放、Fit Center 居中、支持暂停/继续与失败回调。
@@ -28,6 +38,13 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
     public interface Listener {
         void onStateChanged(int state);
     }
+
+    /** 已 prepare 完成的实况播放器缓存：重新打开或切回同一张 Live 图时直接复用，避免重新联网缓冲。 */
+    private static final int MAX_CACHED_PLAYERS = 3;
+    private static final String LOG_TAG = "LivePhotoView";
+    private static final Object CACHE_LOCK = new Object();
+    private static final LinkedHashMap<String, MediaPlayer> PREPARED_CACHE =
+            new LinkedHashMap<>(4, 0.75f, true);
 
     @Nullable
     private MediaPlayer player;
@@ -56,6 +73,106 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
         setFocusable(false);
         setFocusableInTouchMode(false);
         setSurfaceTextureListener(this);
+    }
+
+    @VisibleForTesting
+    public static void clearPreparedCache() {
+        List<MediaPlayer> toRelease;
+        synchronized (CACHE_LOCK) {
+            toRelease = new ArrayList<>(PREPARED_CACHE.values());
+            PREPARED_CACHE.clear();
+        }
+        for (MediaPlayer mp : toRelease) {
+            safeRelease(mp);
+        }
+    }
+
+    @VisibleForTesting
+    static int cachedPlayerCountForTest() {
+        synchronized (CACHE_LOCK) {
+            return PREPARED_CACHE.size();
+        }
+    }
+
+    @VisibleForTesting
+    static MediaPlayer takeCachedPlayer(String url) {
+        if (url == null) {
+            return null;
+        }
+        synchronized (CACHE_LOCK) {
+            return PREPARED_CACHE.remove(url);
+        }
+    }
+
+    @VisibleForTesting
+    static void putCachedPlayer(String url, MediaPlayer player) {
+        if (url == null || url.trim().isEmpty() || player == null) {
+            safeRelease(player);
+            return;
+        }
+        List<MediaPlayer> toRelease = new ArrayList<>();
+        synchronized (CACHE_LOCK) {
+            MediaPlayer replaced = PREPARED_CACHE.remove(url);
+            if (replaced != null && replaced != player) {
+                toRelease.add(replaced);
+            }
+            PREPARED_CACHE.put(url, player);
+            Iterator<Map.Entry<String, MediaPlayer>> iterator =
+                    PREPARED_CACHE.entrySet().iterator();
+            while (PREPARED_CACHE.size() > MAX_CACHED_PLAYERS && iterator.hasNext()) {
+                MediaPlayer evicted = iterator.next().getValue();
+                iterator.remove();
+                if (evicted != player) {
+                    toRelease.add(evicted);
+                }
+            }
+        }
+        for (MediaPlayer mp : toRelease) {
+            safeRelease(mp);
+        }
+    }
+
+    private static void logDebug(String message) {
+        if (BuildConfig.DEBUG) {
+            Log.d(LOG_TAG, message);
+        }
+    }
+
+    private static void clearPlayerCallbacks(@Nullable MediaPlayer mp) {
+        if (mp == null) {
+            return;
+        }
+        try {
+            mp.setOnPreparedListener(null);
+            mp.setOnInfoListener(null);
+            mp.setOnErrorListener(null);
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void safeRelease(@Nullable MediaPlayer mp) {
+        if (mp == null) {
+            return;
+        }
+        clearPlayerCallbacks(mp);
+        try {
+            if (mp.isPlaying()) {
+                mp.pause();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            mp.setSurface(null);
+        } catch (Exception ignored) {
+        }
+        try {
+            mp.reset();
+        } catch (Exception ignored) {
+        }
+        try {
+            mp.release();
+        } catch (Exception ignored) {
+        }
     }
 
     public void setStateListener(@Nullable Listener listener) {
@@ -94,7 +211,7 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
         }
 
         activeUrl = url;
-        releasePlayer();
+        detachPlayerToCacheOrRelease();
         prepared = false;
         wantPlaying = true;
         setVisibility(View.VISIBLE);
@@ -148,11 +265,11 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
 
     /** 停止播放并隐藏视频层；再次 play 会重新加载。 */
     public void stop() {
+        detachPlayerToCacheOrRelease();
         activeUrl = null;
         pendingUrl = null;
         prepared = false;
         wantPlaying = false;
-        releasePlayer();
         setAlpha(0f);
         setTranslationY(0f);
         setScaleX(1f);
@@ -161,13 +278,13 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
         setState(STATE_IDLE);
     }
 
-    /** 彻底释放资源，页面销毁或 ViewHolder 回收时调用。 */
+    /** 彻底释放资源，页面销毁或 ViewHolder 回收时调用；已 prepare 的播放器会保留在缓存中复用。 */
     public void release() {
+        detachPlayerToCacheOrRelease();
         activeUrl = null;
         pendingUrl = null;
         prepared = false;
         wantPlaying = false;
-        releasePlayer();
         if (surface != null) {
             surface.release();
             surface = null;
@@ -196,12 +313,32 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
     }
 
     private void ensurePlayer() {
-        if (surface == null || activeUrl == null || player != null) {
+        if (surface == null || activeUrl == null || player != null || !surface.isValid()) {
             return;
         }
-        if (!surface.isValid()) {
-            return;
+        MediaPlayer cached = takeCachedPlayer(activeUrl);
+        if (cached != null) {
+            logDebug("cache hit, reuse prepared player");
+            player = cached;
+            prepared = true;
+            try {
+                bindPlayerCallbacks(true);
+                player.setLooping(true);
+                player.setVolume(0f, 0f);
+                player.setSurface(surface);
+                updateTransform();
+                if (wantPlaying) {
+                    player.start();
+                    revealVideo();
+                } else {
+                    setState(STATE_PAUSED);
+                }
+                return;
+            } catch (Exception e) {
+                releasePlayer();
+            }
         }
+        logDebug("cache miss, prepare from network");
         MediaPlayer mp = new MediaPlayer();
         player = mp;
         try {
@@ -212,6 +349,23 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
             mp.setVolume(0f, 0f);
             mp.setLooping(true);
             mp.setSurface(surface);
+            bindPlayerCallbacks(false);
+            mp.setDataSource(activeUrl);
+            mp.prepareAsync();
+        } catch (Exception e) {
+            releasePlayer();
+            setState(STATE_ERROR);
+        }
+    }
+
+    private void bindPlayerCallbacks(boolean alreadyPrepared) {
+        MediaPlayer mp = player;
+        if (mp == null) {
+            return;
+        }
+        if (alreadyPrepared) {
+            mp.setOnPreparedListener(null);
+        } else {
             mp.setOnPreparedListener(mediaPlayer -> {
                 if (mediaPlayer != player) {
                     return;
@@ -230,31 +384,25 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
                         setState(STATE_PAUSED);
                     }
                 } catch (IllegalStateException e) {
-                    setState(STATE_ERROR);
-                }
-            });
-            mp.setOnInfoListener((mediaPlayer, what, extra) -> {
-                if (mediaPlayer == player
-                        && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    revealVideo();
-                }
-                return false;
-            });
-            mp.setOnErrorListener((mediaPlayer, what, extra) -> {
-                if (mediaPlayer == player) {
                     releasePlayer();
-                    prepared = false;
                     setState(STATE_ERROR);
                 }
-                return true;
             });
-            mp.setDataSource(activeUrl);
-            mp.prepareAsync();
-        } catch (Exception e) {
-            releasePlayer();
-            prepared = false;
-            setState(STATE_ERROR);
         }
+        mp.setOnInfoListener((mediaPlayer, what, extra) -> {
+            if (mediaPlayer == player
+                    && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                revealVideo();
+            }
+            return false;
+        });
+        mp.setOnErrorListener((mediaPlayer, what, extra) -> {
+            if (mediaPlayer == player) {
+                releasePlayer();
+                setState(STATE_ERROR);
+            }
+            return true;
+        });
     }
 
     private void revealVideo() {
@@ -268,20 +416,43 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
     }
 
     private void releasePlayer() {
-        if (player != null) {
-            try {
-                player.setOnPreparedListener(null);
-                player.setOnInfoListener(null);
-                player.setOnErrorListener(null);
-                player.reset();
-            } catch (Exception ignored) {
-            }
-            try {
-                player.release();
-            } catch (Exception ignored) {
-            }
-            player = null;
+        MediaPlayer mp = player;
+        player = null;
+        prepared = false;
+        safeRelease(mp);
+    }
+
+    /** 将已 prepare 的当前播放器暂停并暂存到 LRU 缓存，供重新打开或切回该图时直接复用。 */
+    private void detachPlayerToCacheOrRelease() {
+        MediaPlayer mp = player;
+        player = null;
+        boolean cacheable = prepared;
+        prepared = false;
+        if (mp == null) {
+            return;
         }
+        clearPlayerCallbacks(mp);
+        String url = activeUrl;
+        if (!cacheable || url == null || url.trim().isEmpty()) {
+            safeRelease(mp);
+            return;
+        }
+        try {
+            if (mp.isPlaying()) {
+                mp.pause();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            mp.seekTo(0);
+        } catch (Exception ignored) {
+        }
+        try {
+            mp.setSurface(null);
+        } catch (Exception ignored) {
+        }
+        logDebug("detach prepared player to cache");
+        putCachedPlayer(url, mp);
     }
 
     private void setState(int state) {
@@ -325,7 +496,7 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
 
     @Override
     protected void onDetachedFromWindow() {
-        releasePlayer();
+        detachPlayerToCacheOrRelease();
         super.onDetachedFromWindow();
     }
 
@@ -353,8 +524,7 @@ public class LivePhotoView extends TextureView implements TextureView.SurfaceTex
 
     @Override
     public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
-        releasePlayer();
-        prepared = false;
+        detachPlayerToCacheOrRelease();
         if (surface != null) {
             surface.release();
             surface = null;

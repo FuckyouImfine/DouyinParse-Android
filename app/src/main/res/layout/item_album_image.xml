@@ -8,13 +8,13 @@
         android:id="@+id/album_thumb"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/bg_cover_placeholder"
+        android:background="@drawable/bg_parse_thumb_placeholder"
         android:scaleType="centerCrop"
-        app:layout_constraintDimensionRatio="4:5"
+        app:layout_constraintDimensionRatio="4:3"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:shapeAppearanceOverlay="@style/ShapeAppearance.App.Rounded" />
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.App.Cover" />
 
     <View
         android:id="@+id/album_dim"
@@ -31,7 +31,7 @@
         android:id="@+id/album_ring"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:background="@drawable/bg_tile_selected"
+        android:background="@drawable/bg_parse_tile_selected"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="@id/album_thumb"
         app:layout_constraintEnd_toEndOf="@id/album_thumb"
@@ -46,6 +46,7 @@
         android:layout_marginEnd="8dp"
         android:background="@drawable/bg_pick_empty"
         android:contentDescription="@string/album_cancel"
+        android:importantForAccessibility="no"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="@id/album_thumb"
         app:layout_constraintTop_toTopOf="@id/album_thumb" />
@@ -58,6 +59,7 @@
         android:layout_marginEnd="8dp"
         android:background="@drawable/bg_pick"
         android:contentDescription="@string/album_select_all"
+        android:importantForAccessibility="no"
         android:padding="5dp"
         android:src="@drawable/ic_check"
         android:visibility="gone"
@@ -71,8 +73,10 @@
         android:layout_height="20dp"
         android:layout_marginStart="8dp"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/bg_live"
+        android:background="@drawable/bg_parse_live_badge"
+        android:fontFamily="sans-serif"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:paddingHorizontal="7dp"
         android:text="@string/live_tag"
         android:textColor="@color/white"

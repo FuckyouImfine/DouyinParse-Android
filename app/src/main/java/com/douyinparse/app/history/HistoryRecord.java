@@ -1,5 +1,7 @@
 package com.douyinparse.app.history;
 
+import com.douyinparse.app.core.platform.PlatformType;
+
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -15,6 +17,8 @@ public class HistoryRecord {
     public String quality = "";
     public int imageCount;
     public long time;
+    /** 平台标识：douyin/xhs，旧记录缺省按 douyin 兼容。 */
+    public String platform = PlatformType.DOUYIN.id;
 
     public boolean isAlbum() {
         return "image".equals(type);
@@ -32,6 +36,7 @@ public class HistoryRecord {
             json.put("quality", quality);
             json.put("count", imageCount);
             json.put("time", time);
+            json.put("platform", platform);
         } catch (JSONException ignored) {
         }
         return json;
@@ -51,6 +56,7 @@ public class HistoryRecord {
         record.quality = json.optString("quality", "");
         record.imageCount = json.optInt("count", 0);
         record.time = json.optLong("time", 0);
+        record.platform = PlatformType.fromId(json.optString("platform", "douyin")).id;
         return record;
     }
 }

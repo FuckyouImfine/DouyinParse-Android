@@ -13,9 +13,11 @@ import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.EditText;
+import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
+import com.douyinparse.app.core.UnifiedUserAgent;
 import com.douyinparse.app.ui.LoginWebActivity;
 import com.douyinparse.app.util.Prefs;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -27,6 +29,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowWebView;
 
 /**
@@ -55,10 +58,10 @@ public class LoginSmokeTest {
                 activity.findViewById(R.id.qr_panel).getBackground());
         WebSettings settings = web.getSettings();
         String ua = settings.getUserAgentString();
-        if (ua != null && !ua.isEmpty()) {
-            assertTrue("扫码页应使用桌面版 Chrome UA，实际：" + ua, ua.contains("Windows NT"));
-            assertFalse("UA 不应带 WebView 标记", ua.contains("; wv"));
-        }
+        assertEquals("扫码页应使用统一桌面 UA", UnifiedUserAgent.VALUE, ua);
+        assertTrue("统一 UA 应为 Windows Chrome 159", ua.contains("Windows NT")
+                && ua.contains("Chrome/159.0.0.0"));
+        assertFalse("UA 不应带 WebView 标记", ua.contains("; wv"));
 
         String url = Shadows.shadowOf(web).getLastLoadedUrl();
         assertNotNull("应加载登录页", url);
@@ -81,6 +84,8 @@ public class LoginSmokeTest {
         WebView web = activity.findViewById(R.id.login_web);
         String ua = web.getSettings().getUserAgentString();
         assertTrue("短信登录应使用手机版 UA，实际：" + ua, ua.contains("Mobile"));
+        assertTrue("短信登录移动 UA 的 Chrome 主版本应与统一 UA 一致，实际：" + ua,
+                ua.contains("Chrome/159.0.0.0"));
         assertEquals("短信模式不应显示二维码面板", View.GONE,
                 activity.findViewById(R.id.qr_panel).getVisibility());
         assertEquals("短信模式应显示网页", 1f, web.getAlpha(), 0.01f);
@@ -151,8 +156,21 @@ public class LoginSmokeTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
         idle();
 
+        // Phase 2 UI：格式校验通过后先弹出脱敏确认框，确认后才保存。
+        AlertDialog confirm = (AlertDialog) ShadowDialog.getLatestDialog();
+        assertNotNull("应弹出保存确认框", confirm);
+        assertTrue(confirm.isShowing());
+        assertTrue("确认框应提示脱敏摘要，而不是展示完整 Cookie",
+                String.valueOf(((TextView) confirm.findViewById(android.R.id.message)).getText())
+                        .contains("****"));
+        assertFalse("确认框不能出现完整 Cookie",
+                String.valueOf(((TextView) confirm.findViewById(android.R.id.message)).getText())
+                        .contains("manual-123"));
+        confirm.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+        idle();
+
         String saved = Prefs.getCookie(activity);
-        assertTrue("点击保存后应写入 Cookie，实际：" + saved, saved.contains("sessionid=manual-123"));
+        assertTrue("确认保存后应写入 Cookie，实际：" + saved, saved.contains("sessionid=manual-123"));
         assertTrue("保存后应关闭页面", activity.isFinishing());
     }
 

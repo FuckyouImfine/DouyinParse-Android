@@ -25,7 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** 本地解析历史：搜索、点按重新解析、长按删除、清空。 */
+/** 本地解析历史：搜索、点按优先读取解析缓存、长按删除、清空（删除/清空历史不影响解析缓存）。 */
 public class HistoryFragment extends Fragment {
 
     private FragmentHistoryBinding b;

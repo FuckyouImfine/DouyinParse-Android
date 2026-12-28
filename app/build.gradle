@@ -54,14 +54,16 @@ android {
     }
 
     lint {
-        abortOnError false
-        checkReleaseBuilds false
+        abortOnError true
+        checkReleaseBuilds true
     }
 
     testOptions {
         unitTests {
             includeAndroidResources = true
-            returnDefaultValues = true
+            all {
+                maxHeapSize = "2048m"
+            }
         }
     }
 }

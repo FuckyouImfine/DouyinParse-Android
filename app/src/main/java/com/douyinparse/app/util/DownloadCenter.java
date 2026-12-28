@@ -7,17 +7,26 @@ import android.os.Looper;
 import android.util.Log;
 
 import com.douyinparse.app.core.DouyinApi;
+import com.douyinparse.app.core.platform.PlatformType;
+import com.douyinparse.app.core.security.NetworkAddressPolicy;
+import com.douyinparse.app.download.DownloadNamingPolicy;
+import com.douyinparse.app.download.DownloadRedirectPolicy;
+import com.douyinparse.app.kuaishou.security.KuaishouHostPolicy.MediaPurpose;
 
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -40,6 +49,15 @@ public class DownloadCenter {
         public final String coverUrl;
         public final String title;
         public final Kind kind;
+        /** 统一下载任务扩展字段：平台/媒体类型/来源/扩展名/目标目录/任务ID。 */
+        public final PlatformType platformType;
+        public final Kind mediaType;
+        public final String sourceUrl;
+        public final String fileExtension;
+        public final String targetDirectory;
+        public final String taskId;
+        /** 可选：来源解析缓存键，仅用于下载失败时标记媒体 URL 可能失效。 */
+        public final String cacheKey;
 
         public Task(String url, String name, Kind kind) {
             this(url, name, null, name, kind);
@@ -50,27 +68,75 @@ public class DownloadCenter {
         }
 
         public Task(String url, String name, String coverUrl, String title, Kind kind) {
+            this(url, name, coverUrl, title, kind, PlatformType.DOUYIN, null, null);
+        }
+
+        public Task(String url, String name, String coverUrl, String title, Kind kind,
+                    PlatformType platformType, String fileExtension, String targetDirectory) {
+            this(url, name, coverUrl, title, kind, platformType, fileExtension,
+                    targetDirectory, "");
+        }
+
+        public Task(String url, String name, String coverUrl, String title, Kind kind,
+                    PlatformType platformType, String fileExtension, String targetDirectory,
+                    String cacheKey) {
+            this.cacheKey = cacheKey == null ? "" : cacheKey.trim();
             this.url = url;
-            this.name = name;
             this.coverUrl = coverUrl == null ? "" : coverUrl;
-            this.title = title == null || title.trim().isEmpty() ? name : title.trim();
-            this.kind = kind;
+            String rawName = name == null ? "" : name.trim();
+            this.title = title == null || title.trim().isEmpty() ? rawName : title.trim();
+            this.kind = kind == null ? Kind.IMAGE : kind;
+            this.mediaType = this.kind;
+            this.platformType = platformType == null ? PlatformType.DOUYIN : platformType;
+            String fallback = this.kind == Kind.IMAGE ? ".jpg" : ".mp4";
+            this.fileExtension = fileExtension == null || fileExtension.trim().isEmpty()
+                    ? DownloadNamingPolicy.resolveExtension(url, fallback)
+                    : DownloadNamingPolicy.normalizeExtension(fileExtension);
+            this.targetDirectory = targetDirectory == null || targetDirectory.trim().isEmpty()
+                    ? DownloadNamingPolicy.folderFor(this.platformType) : targetDirectory.trim();
+            // 所有下载入口统一强制命名策略：任何非 IMG_#####.<ext> 或无扩展名不符的名称
+            // 都会被重新生成，禁止调用方绕过命名规则传入标题/作者/自定义文件名。
+            boolean validName = DownloadNamingPolicy.isValidFileName(rawName)
+                    && rawName.endsWith(this.fileExtension);
+            this.name = validName ? rawName
+                    : DownloadNamingPolicy.generateCandidate(this.fileExtension);
+            this.sourceUrl = url == null ? "" : url;
+            this.taskId = UUID.randomUUID().toString();
         }
     }
 
     public static class TaskState {
         public final String url;
-        public final String name;
+        public String name;
         public final String coverUrl;
         public final String title;
         public final Kind kind;
+        public final PlatformType platformType;
+        public final Kind mediaType;
+        public final String sourceUrl;
+        public final String fileExtension;
+        public final String targetDirectory;
+        public final String taskId;
+        public final String cacheKey;
 
         public ItemStatus status = ItemStatus.WAITING;
+        public ItemStatus downloadStatus = ItemStatus.WAITING;
         public int percent;
+        public int progress;
         public long bytes;
         public long totalBytes;
         public long speed;
         public String message = "";
+        public boolean atomicPublish = true;
+        public boolean visibilityRisk;
+        public boolean tempCleanupFailed;
+        public boolean mediaLibraryVisibilityConfirmed;
+        public String publishState = "";
+        public String diagnostic = "";
+        /** 下载失败时的 HTTP 状态码（0 表示非 HTTP 失败）。 */
+        public int httpStatus;
+        /** 401/403/410 时标记媒体链接可能已失效，仅提示刷新，不自动解析或删除缓存。 */
+        public boolean mediaUrlMaybeStale;
 
         // 仅后台线程用于计算速度，不参与界面拷贝。
         long lastTick;
@@ -82,6 +148,29 @@ public class DownloadCenter {
             this.coverUrl = task.coverUrl;
             this.title = task.title;
             this.kind = task.kind;
+            this.platformType = task.platformType;
+            this.mediaType = task.mediaType;
+            this.sourceUrl = task.sourceUrl;
+            this.fileExtension = task.fileExtension;
+            this.targetDirectory = task.targetDirectory;
+            this.taskId = task.taskId;
+            this.cacheKey = task.cacheKey;
+        }
+
+        /** 快照拷贝保留稳定 taskId，避免每次 UI 刷新变化。 */
+        TaskState(TaskState source) {
+            this.url = source.url;
+            this.name = source.name;
+            this.coverUrl = source.coverUrl;
+            this.title = source.title;
+            this.kind = source.kind;
+            this.platformType = source.platformType;
+            this.mediaType = source.mediaType;
+            this.sourceUrl = source.sourceUrl;
+            this.fileExtension = source.fileExtension;
+            this.targetDirectory = source.targetDirectory;
+            this.taskId = source.taskId;
+            this.cacheKey = source.cacheKey;
         }
 
         public boolean isFinished() {
@@ -118,19 +207,30 @@ public class DownloadCenter {
 
     private final Context appContext;
     private final OkHttpClient http;
+    private volatile HopExecutor hopExecutor;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
 
     private volatile State state = new State();
+    private final Object startLock = new Object();
 
     private DownloadCenter(Context context) {
         this.appContext = context;
         this.http = new OkHttpClient.Builder()
+                .dns(new NetworkAddressPolicy.SafeDns())
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
-                .followRedirects(true)
+                .followRedirects(false)
+                .followSslRedirects(false)
                 .build();
+        this.hopExecutor = request -> this.http.newCall(request).execute();
+    }
+
+    /** 仅测试使用：注入单跳执行器，避免真实网络；传 null 恢复默认 OkHttp。 */
+    void setHopExecutorForTest(HopExecutor executor) {
+        this.hopExecutor = executor == null
+                ? request -> this.http.newCall(request).execute() : executor;
     }
 
     public static synchronized DownloadCenter get(Context context) {
@@ -163,13 +263,21 @@ public class DownloadCenter {
 
     /** 清除已经结束的任务卡片；下载中调用不会生效。 */
     public void clearFinished() {
-        if (state.running) {
-            return;
+        synchronized (startLock) {
+            if (state.running) {
+                return;
+            }
+            publish(new State());
         }
-        publish(new State());
     }
 
     public void start(List<Task> tasks) {
+        synchronized (startLock) {
+            startLocked(tasks);
+        }
+    }
+
+    private void startLocked(List<Task> tasks) {
         if (tasks == null || tasks.isEmpty()) {
             State done = new State();
             done.resultMessage = "没有可下载的内容";
@@ -203,37 +311,80 @@ public class DownloadCenter {
             for (int i = 0; i < items.size(); i++) {
                 TaskState item = items.get(i);
                 item.status = ItemStatus.DOWNLOADING;
+                item.downloadStatus = item.status;
                 item.percent = 0;
+                item.progress = 0;
                 item.speed = 0;
                 item.message = "";
+                item.atomicPublish = true;
+                item.visibilityRisk = false;
+                item.tempCleanupFailed = false;
+                item.mediaLibraryVisibilityConfirmed = false;
+                item.publishState = "";
+                item.diagnostic = "";
+                item.httpStatus = 0;
+                item.mediaUrlMaybeStale = false;
                 publishProgress(items, "正在下载 " + (i + 1) + "/" + items.size());
 
                 try {
-                    String ext = Fmt.extension(item.url, item.kind == Kind.IMAGE);
-                    String fileName = item.name + ext;
-                    String mime = Fmt.mime(ext);
+                    String ext = DownloadNamingPolicy.normalizeExtension(item.fileExtension);
+                    String mime = DownloadNamingPolicy.mimeForExtension(ext);
                     long savedBytes;
-                    try (Stream stream = openStream(item.url)) {
+                    Downloader.SavedFile saved;
+                    try (Stream stream = openStream(item)) {
                         item.totalBytes = stream.length;
-                        savedBytes = Downloader.save(appContext, stream.input, fileName, mime,
-                                item.kind == Kind.IMAGE, stream.length,
+                        saved = Downloader.save(appContext, stream.input, ext,
+                                mime, item.kind == Kind.IMAGE, stream.length,
+                                item.targetDirectory,
                                 (done, total) -> onFileProgress(item, items, done, total));
                     }
+                    savedBytes = saved.bytes;
+                    item.name = saved.fileName;
+                    item.atomicPublish = saved.atomicPublish;
+                    item.visibilityRisk = saved.visibilityRisk;
+                    item.tempCleanupFailed = saved.tempCleanupFailed;
+                    item.mediaLibraryVisibilityConfirmed = saved.mediaLibraryVisibilityConfirmed;
+                    item.publishState = saved.publishState;
+                    item.diagnostic = saved.diagnostic;
                     if (savedBytes <= 0) {
                         throw new IOException("下载内容为空");
                     }
                     item.status = ItemStatus.DONE;
+                    item.downloadStatus = item.status;
                     item.percent = 100;
+                    item.progress = 100;
                     item.speed = 0;
                     item.bytes = savedBytes;
                     item.totalBytes = savedBytes;
-                    item.message = "";
+                    item.message = saved.visibilityRisk
+                            ? "已保存（非原子提交，存在可见性风险）"
+                            : saved.tempCleanupFailed ? "已保存（临时文件清理失败）"
+                            : !saved.mediaLibraryVisibilityConfirmed
+                            ? "已保存（媒体库索引待系统扫描确认）" : "";
                     success++;
                 } catch (Exception e) {
                     Log.w("DownloadCenter", "download failed: " + e.getClass().getSimpleName(), e);
                     item.status = ItemStatus.FAILED;
+                    item.downloadStatus = item.status;
                     item.speed = 0;
-                    item.message = friendlyError(e);
+                    item.publishState = "FAILED";
+                    item.diagnostic = e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage();
+                    if (e instanceof Downloader.PublishVerifyException) {
+                        item.publishState = Downloader.PublishVerifyException.STATE;
+                        item.atomicPublish = false;
+                        item.diagnostic = e.getMessage() == null ? "" : e.getMessage();
+                    }
+                    if (e instanceof HttpStatusException) {
+                        int status = ((HttpStatusException) e).status;
+                        item.httpStatus = status;
+                        if (status == 401 || status == 403 || status == 410) {
+                            item.mediaUrlMaybeStale = true;
+                        }
+                    }
+                    item.message = item.mediaUrlMaybeStale
+                            ? "媒体链接可能已失效，请刷新解析后重试（HTTP " + item.httpStatus + "）"
+                            : friendlyError(e);
                     lastError = item.message;
                 }
                 publishProgress(items, item.status == ItemStatus.DONE
@@ -252,13 +403,48 @@ public class DownloadCenter {
             } else if (success < items.size()) {
                 finished.resultMessage = "已保存 " + success + " 个文件（" + (items.size() - success) + " 个失败）";
             } else {
-                finished.resultMessage = items.size() == 1 ? "已保存到相册" : "已保存 " + success + " 个文件到相册";
+                int riskCount = 0;
+                int cleanupFailedCount = 0;
+                int scanPendingCount = 0;
+                for (TaskState item : items) {
+                    if (item.status != ItemStatus.DONE) {
+                        continue;
+                    }
+                    if (item.visibilityRisk) {
+                        riskCount++;
+                    } else if (item.tempCleanupFailed) {
+                        cleanupFailedCount++;
+                    } else if (!item.mediaLibraryVisibilityConfirmed) {
+                        scanPendingCount++;
+                    }
+                }
+                if (riskCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（含 " + riskCount
+                            + " 个非原子提交，存在可见性风险）";
+                } else if (cleanupFailedCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（"
+                            + cleanupFailedCount + " 个临时文件清理失败）";
+                } else if (scanPendingCount > 0) {
+                    finished.resultMessage = "已保存 " + success + " 个文件（媒体库索引待系统扫描确认）";
+                } else {
+                    finished.resultMessage = items.size() == 1
+                            ? "已保存到相册" : "已保存 " + success + " 个文件到相册";
+                }
             }
             publish(finished);
         });
     }
 
-    private static final class Stream implements Closeable {
+    static final class HttpStatusException extends IOException {
+        final int status;
+
+        HttpStatusException(int status) {
+            super("HTTP " + status);
+            this.status = status;
+        }
+    }
+
+    static final class Stream implements Closeable {
         final Response response;
         final InputStream input;
         final long length;
@@ -281,25 +467,61 @@ public class DownloadCenter {
         }
     }
 
-    private Stream openStream(String url) throws IOException {
-        Request request = new Request.Builder()
-                .url(url)
-                .header("User-Agent", DouyinApi.UA)
-                .header("Referer", "https://www.douyin.com/")
-                .get()
-                .build();
-        Response response = http.newCall(request).execute();
-        if (!response.isSuccessful()) {
+    /** 单跳执行器：生产为 OkHttp Call，测试可注入假响应验证逐跳校验/请求头/循环检测。 */
+    interface HopExecutor {
+        Response execute(Request request) throws IOException;
+    }
+
+    private Stream openStream(TaskState item) throws IOException {
+        return openStream(item, hopExecutor);
+    }
+
+    static Stream openStream(TaskState item, HopExecutor executor) throws IOException {
+        MediaPurpose purpose = item.kind == Kind.VIDEO ? MediaPurpose.VIDEO : MediaPurpose.IMAGE;
+        HttpUrl url = DownloadRedirectPolicy.validateInitial(
+                item.sourceUrl, item.platformType, purpose);
+        Set<String> visited = new HashSet<>();
+        visited.add(url.toString());
+        int redirects = 0;
+        while (true) {
+            Request request = buildDownloadRequest(url, item.platformType);
+            Response response = executor.execute(request);
             int code = response.code();
-            response.close();
-            throw new IOException("HTTP " + code);
+            if (code >= 300 && code < 400) {
+                String location = response.header("Location");
+                response.close();
+                if (redirects >= DownloadRedirectPolicy.MAX_REDIRECTS) {
+                    throw new IOException("REDIRECT_TOO_MANY: 重定向次数超过上限");
+                }
+                url = DownloadRedirectPolicy.resolveRedirect(url, location, item.platformType,
+                        visited, purpose);
+                redirects++;
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                response.close();
+                throw new HttpStatusException(code);
+            }
+            ResponseBody body = response.body();
+            if (body == null) {
+                response.close();
+                throw new IOException("空响应");
+            }
+            return new Stream(response, body.byteStream(), body.contentLength());
         }
-        ResponseBody body = response.body();
-        if (body == null) {
-            response.close();
-            throw new IOException("空响应");
+    }
+
+    /**
+     * 每一跳重新构造请求头：绝不携带 Cookie/Authorization；仅平台自有域名附带平台 Referer，
+     * CDN 域名不发送 Referer，避免平台 Referer 泄漏给不受信任目标。
+     */
+    static Request buildDownloadRequest(HttpUrl url, PlatformType platform) {
+        Request.Builder builder = new Request.Builder().url(url).get()
+                .header("User-Agent", DownloadRedirectPolicy.userAgent(platform));
+        if (DownloadRedirectPolicy.isPlatformOwnedHost(platform, url.host())) {
+            builder.header("Referer", DownloadRedirectPolicy.referer(platform));
         }
-        return new Stream(response, body.byteStream(), body.contentLength());
+        return builder.build();
     }
 
     private void onFileProgress(TaskState item, List<TaskState> items, long done, long totalBytes) {
@@ -319,6 +541,7 @@ public class DownloadCenter {
         } else {
             item.percent = 0;
         }
+        item.progress = item.percent;
         publishProgress(items, "正在下载");
     }
 
@@ -369,14 +592,23 @@ public class DownloadCenter {
     }
 
     private static TaskState copyItem(TaskState source) {
-        TaskState target = new TaskState(new Task(source.url, source.name, source.coverUrl,
-                source.title, source.kind));
+        TaskState target = new TaskState(source);
         target.status = source.status;
+        target.downloadStatus = source.downloadStatus;
         target.percent = source.percent;
+        target.progress = source.progress;
         target.bytes = source.bytes;
         target.totalBytes = source.totalBytes;
         target.speed = source.speed;
         target.message = source.message;
+        target.atomicPublish = source.atomicPublish;
+        target.visibilityRisk = source.visibilityRisk;
+        target.tempCleanupFailed = source.tempCleanupFailed;
+        target.mediaLibraryVisibilityConfirmed = source.mediaLibraryVisibilityConfirmed;
+        target.publishState = source.publishState;
+        target.diagnostic = source.diagnostic;
+        target.httpStatus = source.httpStatus;
+        target.mediaUrlMaybeStale = source.mediaUrlMaybeStale;
         return target;
     }
 

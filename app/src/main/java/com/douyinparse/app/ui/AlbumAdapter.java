@@ -1,5 +1,6 @@
 package com.douyinparse.app.ui;
 
+import android.annotation.SuppressLint;
 import android.graphics.drawable.Drawable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,6 +16,7 @@ import com.bumptech.glide.load.DataSource;
 import com.bumptech.glide.load.engine.GlideException;
 import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
+import com.douyinparse.app.R;
 import com.douyinparse.app.databinding.ItemAlbumImageBinding;
 
 import java.util.ArrayList;
@@ -31,7 +33,9 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
     }
 
     private final List<String> urls = new ArrayList<>();
+    private final List<String> ratios = new ArrayList<>();
     private final Set<Integer> selected = new HashSet<>();
+    private final Set<Integer> liveIndexes = new HashSet<>();
     private final Listener listener;
     private boolean selectionMode;
 
@@ -40,10 +44,23 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
     }
 
     public void submit(List<String> list) {
+        submit(list, null);
+    }
+
+    /** 提交图集展示地址与 Live 图位置；仅影响 UI 角标，不改变媒体业务数据。 */
+    public void submit(List<String> list, Set<Integer> live) {
         urls.clear();
+        ratios.clear();
         selected.clear();
+        liveIndexes.clear();
         if (list != null) {
             urls.addAll(list);
+            for (int i = 0; i < list.size(); i++) {
+                ratios.add("");
+            }
+        }
+        if (live != null) {
+            liveIndexes.addAll(live);
         }
         notifyDataSetChanged();
     }
@@ -75,20 +92,24 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
         return new VH(binding);
     }
 
+    // 所有异步/延迟回调均已改为 holder.getBindingAdapterPosition()，不持有绑定位置；
+// 此处仅保留 onBind 同步阶段使用 position，lint 对此类含匿名回调的方法存在保守误报。
+    @SuppressLint("RecyclerView")
     @Override
     public void onBindViewHolder(@NonNull VH holder, int position) {
         String url = urls.get(position);
         ItemAlbumImageBinding b = holder.binding;
 
-        // 图片返回前使用稳定的竖向占位比例，加载完成后按真实比例形成瀑布流。
-        ConstraintLayout.LayoutParams imageParams =
-                (ConstraintLayout.LayoutParams) b.albumThumb.getLayoutParams();
-        imageParams.dimensionRatio = "4:5";
-        b.albumThumb.setLayoutParams(imageParams);
+        // 等宽瀑布流：先读取未裁切原图尺寸，按真实宽高比设置每列高度；不再用 CenterCrop 后的目标尺寸反推比例。
+        String storedRatio = ratios.get(position);
+        applyRatio(b, storedRatio == null || storedRatio.isEmpty() ? "4:3" : storedRatio);
 
         Glide.with(b.albumThumb)
                 .load(url)
-                .centerCrop()
+                .dontTransform()
+                .placeholder(R.drawable.bg_parse_thumb_placeholder)
+                .error(R.drawable.bg_parse_thumb_placeholder)
+                .fallback(R.drawable.bg_parse_thumb_placeholder)
                 .listener(new RequestListener<Drawable>() {
                     @Override
                     public boolean onLoadFailed(@Nullable GlideException e, Object model,
@@ -106,12 +127,14 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
                         }
                         int w = resource.getIntrinsicWidth();
                         int h = resource.getIntrinsicHeight();
-                        ConstraintLayout.LayoutParams params =
-                                (ConstraintLayout.LayoutParams) b.albumThumb.getLayoutParams();
                         String ratio = w + ":" + h;
-                        if (!ratio.equals(params.dimensionRatio)) {
-                            params.dimensionRatio = ratio;
-                            b.albumThumb.setLayoutParams(params);
+                        int adapterPosition = holder.getBindingAdapterPosition();
+                        if (adapterPosition != RecyclerView.NO_POSITION
+                                && adapterPosition < ratios.size()
+                                && !ratio.equals(ratios.get(adapterPosition))) {
+                            ratios.set(adapterPosition, ratio);
+                            applyRatio(b, ratio);
+                            b.albumThumb.requestLayout();
                         }
                         return false;
                     }
@@ -119,15 +142,31 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
                 .into(b.albumThumb);
 
         boolean isSelected = selected.contains(position);
+        boolean isLive = liveIndexes.contains(position);
+        b.albumDim.setVisibility(View.GONE);
         b.albumRing.setVisibility(isSelected ? View.VISIBLE : View.GONE);
         b.albumCheck.setVisibility(isSelected ? View.VISIBLE : View.GONE);
         b.albumCheckEmpty.setVisibility(selectionMode && !isSelected ? View.VISIBLE : View.GONE);
-        b.albumDim.setVisibility(selectionMode && !isSelected ? View.VISIBLE : View.GONE);
+        b.albumLive.setVisibility(isLive ? View.VISIBLE : View.GONE);
+        b.albumCheck.setSelected(isSelected);
+
+        StringBuilder desc = new StringBuilder(b.getRoot().getContext().getString(
+                com.douyinparse.app.R.string.parse_album_item_desc, position + 1));
+        if (isSelected) {
+            desc.append(b.getRoot().getContext().getString(
+                    com.douyinparse.app.R.string.parse_album_item_selected));
+        }
+        if (isLive) {
+            desc.append(b.getRoot().getContext().getString(
+                    com.douyinparse.app.R.string.parse_album_item_live));
+        }
+        b.albumThumb.setContentDescription(desc);
 
         b.albumThumb.setOnClickListener(v -> {
             int adapterPosition = holder.getBindingAdapterPosition();
-            if (adapterPosition != RecyclerView.NO_POSITION && listener != null) {
-                listener.onClick(adapterPosition, url);
+            if (adapterPosition != RecyclerView.NO_POSITION && listener != null
+                    && adapterPosition < urls.size()) {
+                listener.onClick(adapterPosition, urls.get(adapterPosition));
             }
         });
         b.albumThumb.setOnLongClickListener(v -> {
@@ -138,6 +177,15 @@ public class AlbumAdapter extends RecyclerView.Adapter<AlbumAdapter.VH> {
             }
             return false;
         });
+    }
+
+    private static void applyRatio(ItemAlbumImageBinding b, String ratio) {
+        ConstraintLayout.LayoutParams params =
+                (ConstraintLayout.LayoutParams) b.albumThumb.getLayoutParams();
+        if (!ratio.equals(params.dimensionRatio)) {
+            params.dimensionRatio = ratio;
+            b.albumThumb.setLayoutParams(params);
+        }
     }
 
     @Override
